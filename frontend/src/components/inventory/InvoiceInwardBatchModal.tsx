@@ -3,14 +3,10 @@ import {
   X,
   Lock,
   Unlock,
-  Plus,
   CheckCircle2,
   AlertTriangle,
-  Barcode,
-  Sparkles,
-  FileText,
 } from 'lucide-react';
-import { Medicine, Batch, Supplier, MedicineCategory, DosageForm } from '../../types/pharmacy';
+import { Medicine, Batch, Supplier } from '../../types/pharmacy';
 import { batchApi, supplierApi } from '../../lib/api';
 import { PharmacyService } from '../../services/pharmacyService';
 import { getCurrentLocale, subscribeLocale, toBanglaDigits } from '../../utils/i18nFormatter';
@@ -69,44 +65,6 @@ export const InvoiceInwardBatchModal: React.FC<InvoiceInwardBatchModalProps> = (
   const [customSupplierMode, setCustomSupplierMode] = useState<boolean>(false);
   const [customSupplierName, setCustomSupplierName] = useState<string>('');
 
-  // Inline Quick Product Master creation state
-  const [showNewProductForm, setShowNewProductForm] = useState<boolean>(false);
-  const [newProd, setNewProd] = useState<{
-    name: string;
-    genericName: string;
-    brandName: string;
-    category: MedicineCategory;
-    dosageForm: DosageForm | string;
-    strength: string;
-    manufacturer: string;
-    unitOfMeasure: 'Strip' | 'Box' | 'Bottle' | 'Vial' | 'Tube' | 'Piece';
-    packSize: number;
-    reorderLevel: number;
-    rackLocation: string;
-    barcode: string;
-    requiresPrescription: boolean;
-    purchasePrice: number;
-    mrp: number;
-    sellingPrice: number;
-  }>({
-    name: '',
-    genericName: '',
-    brandName: '',
-    category: 'Antibiotics',
-    dosageForm: 'TABLET',
-    strength: '500mg',
-    manufacturer: '',
-    unitOfMeasure: 'Strip',
-    packSize: 10,
-    reorderLevel: 20,
-    rackLocation: 'Rack A-01',
-    barcode: '',
-    requiresPrescription: true,
-    purchasePrice: 0,
-    mrp: 0,
-    sellingPrice: 0,
-  });
-
   // 2. Batch, Dates & Quantity State
   const [batchNumber, setBatchNumber] = useState<string>(generateBatchNo);
   const [initialQuantity, setInitialQuantity] = useState<number>(100);
@@ -148,13 +106,10 @@ export const InvoiceInwardBatchModal: React.FC<InvoiceInwardBatchModalProps> = (
 
     if (initialMedicine) {
       setSelectedMedicineId(initialMedicine.id);
-      setShowNewProductForm(false);
     } else if (medicines.length > 0) {
       setSelectedMedicineId(medicines[0].id);
-      setShowNewProductForm(false);
     } else {
       setSelectedMedicineId('');
-      setShowNewProductForm(true);
     }
 
     if (suppliers.length > 0) {
@@ -183,12 +138,6 @@ export const InvoiceInwardBatchModal: React.FC<InvoiceInwardBatchModalProps> = (
   // Auto-fetch Master Unit Prices when selected medicine changes
   useEffect(() => {
     if (!isOpen) return;
-    if (showNewProductForm && !selectedMedicineId) {
-      setPurchasePrice(Number(newProd.purchasePrice) || 0);
-      setMrp(Number(newProd.mrp) || 0);
-      setSellingPrice(Number(newProd.sellingPrice) || 0);
-      return;
-    }
 
     if (!selectedMedicine) {
       setPurchasePrice(0);
@@ -220,105 +169,37 @@ export const InvoiceInwardBatchModal: React.FC<InvoiceInwardBatchModalProps> = (
       }
     }
     setOverridePrices(false);
-  }, [selectedMedicineId, selectedMedicine, batches, isOpen, showNewProductForm]);
-
-  // Keep price fields synced with inline New Product fields when override isn't active
-  useEffect(() => {
-    if (showNewProductForm && !overridePrices) {
-      setPurchasePrice(Number(newProd.purchasePrice) || 0);
-      setMrp(Number(newProd.mrp) || 0);
-      setSellingPrice(Number(newProd.sellingPrice) || 0);
-    }
-  }, [newProd.purchasePrice, newProd.mrp, newProd.sellingPrice, showNewProductForm, overridePrices]);
+  }, [selectedMedicineId, selectedMedicine, batches, isOpen]);
 
   if (!isOpen) return null;
 
-  const activeUnit = showNewProductForm
-    ? newProd.unitOfMeasure
-    : selectedMedicine?.unitOfMeasure || 'Strip';
+  const activeUnit = selectedMedicine?.unitOfMeasure || 'Strip';
   const activeUnitLabel = isBn ? UNIT_BN_MAP[activeUnit] || activeUnit : `${activeUnit}s`;
-  const activeRack = showNewProductForm
-    ? newProd.rackLocation || 'RACK A-01'
-    : (selectedMedicine?.rackLocation || 'RACK A-01').toUpperCase();
+  const activeRack = (selectedMedicine?.rackLocation || 'RACK A-01').toUpperCase();
 
-  const headerSubtitle = showNewProductForm
-    ? newProd.name
-      ? `${newProd.name}${newProd.strength ? ` • ${newProd.strength}` : ''} (${activeUnit})`
-      : isBn
-        ? 'নতুন প্রোডাক্ট মাস্টার নিবন্ধন ও ব্যাচ এন্ট্রি'
-        : 'New Product Master Registration & Batch Entry'
-    : selectedMedicine
-      ? `${selectedMedicine.name} • ${selectedMedicine.strength} (${selectedMedicine.unitOfMeasure})`
-      : isBn
-        ? 'প্রোডাক্ট নির্বাচন করুন বা নতুন যোগ করুন'
-        : 'Select or register a pharmaceutical product';
+  const headerSubtitle = selectedMedicine
+    ? `${selectedMedicine.name} • ${selectedMedicine.strength} (${selectedMedicine.unitOfMeasure})`
+    : isBn
+      ? 'তালিকা থেকে ওষুধ নির্বাচন করুন'
+      : 'Select a registered pharmaceutical product';
 
   const totalInwardValue = (Number(initialQuantity) || 0) * (Number(purchasePrice) || 0);
   const formattedTotalValue = isBn
     ? toBanglaDigits(totalInwardValue.toFixed(2))
     : totalInwardValue.toFixed(2);
 
-  // Create new product master if inline creator is active
-  const ensureProductCreated = async (): Promise<Medicine | null> => {
-    if (!showNewProductForm && selectedMedicine) return selectedMedicine;
-
-    if (!newProd.name.trim() || !newProd.genericName.trim()) {
-      setErrorMsg(
-        isBn
-          ? 'অনুগ্রহ করে ওষুধের নাম এবং জেনেরিক নাম পূরণ করুন।'
-          : 'Please enter both Commercial / Product Name and Generic Name.'
-      );
-      return null;
-    }
-
-    const effCost = Number(overridePrices ? purchasePrice : newProd.purchasePrice) || 0;
-    const effMrp = Number(overridePrices ? mrp : newProd.mrp) || 0;
-    const effSell = Number(overridePrices ? sellingPrice : newProd.sellingPrice) || effMrp;
-
-    const manufacturerName =
-      newProd.manufacturer.trim() ||
-      customSupplierName.trim() ||
-      suppliers.find((s) => s.id === selectedSupplierId)?.name ||
-      'General Manufacturer';
-
-    try {
-      const mappedCreated = await PharmacyService.registerMasterMedicine({
-        name: newProd.name.trim(),
-        genericName: newProd.genericName.trim(),
-        brandName: newProd.brandName.trim() || undefined,
-        barcode: newProd.barcode.trim() || undefined,
-        category: newProd.category,
-        dosageForm: (newProd.dosageForm || 'TABLET') as DosageForm,
-        strength: newProd.strength || '500mg',
-        manufacturer: manufacturerName,
-        unitOfMeasure: newProd.unitOfMeasure || 'Strip',
-        packSize: Number(newProd.packSize) || 10,
-        reorderLevel: Number(newProd.reorderLevel) || 20,
-        rackLocation: newProd.rackLocation || 'Rack A-01',
-        requiresPrescription: !!newProd.requiresPrescription,
-        purchasePrice: effCost,
-        mrp: effMrp,
-        sellingPrice: effSell,
-      });
-
-      setSelectedMedicineId(mappedCreated.id);
-      setShowNewProductForm(false);
-      await onSaved();
-      return mappedCreated;
-    } catch (err: any) {
-      setErrorMsg(
-        err?.response?.data?.error ||
-          err?.message ||
-          (isBn ? 'প্রোডাক্ট মাস্টার সংরক্ষণ করতে ব্যর্থ হয়েছে।' : 'Failed to register Product Master.')
-      );
-      return null;
-    }
-  };
-
   const handleSubmit = async (keepInvoiceForNext: boolean) => {
     setErrorMsg(null);
     setSuccessMsg(null);
 
+    if (!selectedMedicine) {
+      setErrorMsg(
+        isBn
+          ? 'অনুগ্রহ করে তালিকা থেকে একটি নিবন্ধিত ওষুধ নির্বাচন করুন (নতুন ওষুধের জন্য Add Medicine ব্যবহার করুন)।'
+          : 'Please select a registered medicine (use Add Medicine first if needed).'
+      );
+      return;
+    }
     if (!invoiceNumber.trim()) {
       setErrorMsg(isBn ? 'ইনভয়েস / চালান নম্বর আবশ্যক।' : 'Invoice / Chalan No. is required.');
       return;
@@ -350,11 +231,7 @@ export const InvoiceInwardBatchModal: React.FC<InvoiceInwardBatchModalProps> = (
 
     setIsSubmitting(true);
     try {
-      const targetMed = await ensureProductCreated();
-      if (!targetMed) {
-        setIsSubmitting(false);
-        return;
-      }
+      const targetMed = selectedMedicine;
 
       // Determine Supplier ID & Name
       let supplierIdToUse = !customSupplierMode ? selectedSupplierId : '';
@@ -581,41 +458,23 @@ export const InvoiceInwardBatchModal: React.FC<InvoiceInwardBatchModalProps> = (
                 />
               </div>
 
-              {/* Product Master Dropdown + Inline + New Product toggle */}
+              {/* Product Master Dropdown */}
               <div>
                 <div className="flex items-center justify-between gap-1 mb-1">
                   <label className="font-bold text-slate-700 truncate dark:text-slate-200">
                     {isBn ? 'ওষুধ / প্রোডাক্ট *' : 'Medicine / Product *'}
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowNewProductForm((v) => !v)}
-                    className="text-[10px] font-bold text-emerald-700 hover:text-emerald-800 hover:underline flex items-center gap-0.5 cursor-pointer shrink-0 dark:text-emerald-300"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>
-                      {showNewProductForm
-                        ? isBn
-                          ? 'তালিকা দেখুন'
-                          : 'Select Existing'
-                        : isBn
-                          ? 'নতুন ওষুধ'
-                          : 'New Product'}
-                    </span>
-                  </button>
                 </div>
                 <select
                   value={selectedMedicineId}
-                  disabled={showNewProductForm && medicines.length === 0}
-                  onChange={(e) => {
-                    setSelectedMedicineId(e.target.value);
-                    setShowNewProductForm(false);
-                  }}
+                  onChange={(e) => setSelectedMedicineId(e.target.value)}
                   className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:bg-[#111827] dark:border-slate-700 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500"
                 >
                   {medicines.length === 0 ? (
                     <option value="">
-                      {isBn ? '-- নিচে নতুন ওষুধ যোগ করুন --' : '-- Register new product below --'}
+                      {isBn
+                        ? '-- কোনো নিবন্ধিত ওষুধ নেই (প্রথমে Add Medicine করুন) --'
+                        : '-- No registered medicines (use Add Medicine first) --'}
                     </option>
                   ) : (
                     medicines.map((m) => (
@@ -674,320 +533,6 @@ export const InvoiceInwardBatchModal: React.FC<InvoiceInwardBatchModalProps> = (
                 )}
               </div>
             </div>
-
-            {/* Inline Quick Product Master Registration Sub-Panel */}
-            {showNewProductForm && (
-              <div className="mt-2 p-3.5 bg-white rounded-xl border border-emerald-300 shadow-2xs space-y-3 dark:bg-[#111827] dark:border-emerald-800/70">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2 dark:border-slate-800">
-                  <span className="text-[11px] font-extrabold text-emerald-800 flex items-center gap-1.5 dark:text-emerald-300">
-                    <FileText className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    <span>Add New Pharmaceutical Product</span>
-                  </span>
-                  {medicines.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setShowNewProductForm(false)}
-                      className="text-[11px] text-slate-500 hover:text-slate-800 cursor-pointer dark:text-slate-400 dark:hover:text-white"
-                    >
-                      Close
-                    </button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div className="sm:col-span-2">
-                    <label className="font-bold text-slate-700 dark:text-slate-200">
-                      Commercial / Product Name *
-                    </label>
-                    <input
-                      type="text"
-                      required={showNewProductForm}
-                      value={newProd.name}
-                      onChange={(e) => setNewProd({ ...newProd, name: e.target.value })}
-                      placeholder="e.g., Amoxicillin + Clavulanate 625mg"
-                      className="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:border-slate-700 bg-white dark:bg-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-slate-900 dark:text-slate-100"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="font-bold text-slate-700 dark:text-slate-200">
-                      Generic / Chemical Name *
-                    </label>
-                    <input
-                      type="text"
-                      required={showNewProductForm}
-                      value={newProd.genericName}
-                      onChange={(e) => setNewProd({ ...newProd, genericName: e.target.value })}
-                      placeholder="e.g., Amoxicillin & Potassium Clavulanate"
-                      className="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs dark:border-slate-700 bg-white dark:bg-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-slate-900 dark:text-slate-100"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="font-bold text-slate-700 dark:text-slate-200">
-                      Brand Name (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      value={newProd.brandName}
-                      onChange={(e) => setNewProd({ ...newProd, brandName: e.target.value })}
-                      placeholder="e.g., Augmentin Duo"
-                      className="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs dark:border-slate-700 bg-white dark:bg-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-slate-900 dark:text-slate-100"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="font-bold text-slate-700 dark:text-slate-200">
-                      Therapeutic Category
-                    </label>
-                    <select
-                      value={newProd.category}
-                      onChange={(e) =>
-                        setNewProd({ ...newProd, category: e.target.value as MedicineCategory })
-                      }
-                      className="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs dark:border-slate-700 bg-white dark:bg-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-slate-900 dark:text-slate-100"
-                    >
-                      <option value="Antibiotics">Antibiotics</option>
-                      <option value="Analgesics & Antipyretics">Analgesics &amp; Antipyretics</option>
-                      <option value="Cardiovascular">Cardiovascular</option>
-                      <option value="Antidiabetic">Antidiabetic</option>
-                      <option value="Respiratory">Respiratory</option>
-                      <option value="Gastrointestinal">Gastrointestinal</option>
-                      <option value="Dermatology">Dermatology</option>
-                      <option value="Neurology & Psych">Neurology &amp; Psych</option>
-                      <option value="Vitamins & Supplements">Vitamins &amp; Supplements</option>
-                      <option value="Ophthalmic & ENT">Ophthalmic &amp; ENT</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="font-bold text-slate-700 dark:text-slate-200">
-                      Dosage Form
-                    </label>
-                    <select
-                      value={newProd.dosageForm}
-                      onChange={(e) => setNewProd({ ...newProd, dosageForm: e.target.value })}
-                      className="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs dark:border-slate-700 bg-white dark:bg-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-slate-900 dark:text-slate-100"
-                    >
-                      <option value="TABLET">Tablet</option>
-                      <option value="CAPSULE">Capsule</option>
-                      <option value="SYRUP">Syrup</option>
-                      <option value="SUSPENSION">Suspension</option>
-                      <option value="INJECTION">Injection</option>
-                      <option value="OINTMENT_CREAM">Ointment / Cream</option>
-                      <option value="EYE_EAR_DROPS">Eye / Ear Drops</option>
-                      <option value="INHALER_RESPULE">Inhaler / Respule</option>
-                      <option value="IV_INFUSION">IV Infusion</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="font-bold text-slate-700 dark:text-slate-200">
-                      Strength Specification
-                    </label>
-                    <input
-                      type="text"
-                      value={newProd.strength}
-                      onChange={(e) => setNewProd({ ...newProd, strength: e.target.value })}
-                      placeholder="500mg"
-                      className="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs dark:border-slate-700 bg-white dark:bg-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-slate-900 dark:text-slate-100"
-                    />
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between gap-1">
-                      <label className="font-bold text-slate-700 dark:text-slate-200">
-                        Manufacturer / Company
-                      </label>
-                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
-                        Select or type new
-                      </span>
-                    </div>
-                    <input
-                      type="text"
-                      list="inward-registered-suppliers"
-                      value={newProd.manufacturer}
-                      onChange={(e) => setNewProd({ ...newProd, manufacturer: e.target.value })}
-                      placeholder="e.g. Square Pharmaceuticals PLC, Beximco, Incepta"
-                      className="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs dark:border-slate-700 bg-white dark:bg-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-slate-900 dark:text-slate-100"
-                    />
-                    <datalist id="inward-registered-suppliers">
-                      {suppliers.map((sup) => (
-                        <option key={sup.id} value={sup.companyName || sup.name}>
-                          {sup.companyName || sup.name} ({sup.name})
-                        </option>
-                      ))}
-                    </datalist>
-                  </div>
-
-                  <div>
-                    <label className="font-bold text-slate-700 dark:text-slate-200">
-                      Rack / Storage Location
-                    </label>
-                    <input
-                      type="text"
-                      value={newProd.rackLocation}
-                      onChange={(e) => setNewProd({ ...newProd, rackLocation: e.target.value })}
-                      placeholder="Rack A-01"
-                      className="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs dark:border-slate-700 bg-white dark:bg-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-slate-900 dark:text-slate-100"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="font-bold text-slate-700 dark:text-slate-200">
-                      Unit Type (বক্স / পিস / স্ট্রিপ)
-                    </label>
-                    <select
-                      value={newProd.unitOfMeasure}
-                      onChange={(e) =>
-                        setNewProd({
-                          ...newProd,
-                          unitOfMeasure: e.target.value as Medicine['unitOfMeasure'],
-                        })
-                      }
-                      className="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white dark:border-slate-700 dark:bg-slate-800 text-slate-900 dark:text-slate-100"
-                    >
-                      <option value="Strip">Strip (পাতা / স্ট্রিপ)</option>
-                      <option value="Box">Box (বক্স)</option>
-                      <option value="Piece">Piece (পিস)</option>
-                      <option value="Bottle">Bottle (বোতল)</option>
-                      <option value="Vial">Vial (ভায়াল)</option>
-                      <option value="Tube">Tube (টিউব)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="font-bold text-slate-700 dark:text-slate-200">
-                      Reorder Alert Level
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={newProd.reorderLevel}
-                      onChange={(e) =>
-                        setNewProd({ ...newProd, reorderLevel: parseInt(e.target.value, 10) || 1 })
-                      }
-                      placeholder="20"
-                      className="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
-                    />
-                  </div>
-
-                  {/* Default Master Pricing inside Quick Product Creator */}
-                  <div className="sm:col-span-2 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3 space-y-2 mt-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="font-bold text-[11px] text-slate-800 dark:text-slate-100 leading-snug">
-                        Default Master Pricing (প্রাথমিক মাস্টার মূল্য নির্ধারণ — পরবর্তী সকল ব্যাচে
-                        অটো-ফেচ হবে)
-                      </span>
-                      <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 text-[9px] font-bold whitespace-nowrap shrink-0">
-                        Set Once • Auto-Populated in Batches
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-2">
-                      <div>
-                        <label className="font-bold text-slate-700 text-[11px] dark:text-slate-200">
-                          Default Cost Price (৳)
-                        </label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          value={newProd.purchasePrice}
-                          onChange={(e) =>
-                            setNewProd({ ...newProd, purchasePrice: parseFloat(e.target.value) || 0 })
-                          }
-                          className="w-full mt-0.5 px-2 py-1.5 border border-slate-300 rounded-lg text-xs font-mono font-bold dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                        />
-                      </div>
-                      <div>
-                        <label className="font-bold text-slate-700 text-[11px] dark:text-slate-200">
-                          Default MRP (৳)
-                        </label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          value={newProd.mrp}
-                          onChange={(e) =>
-                            setNewProd({ ...newProd, mrp: parseFloat(e.target.value) || 0 })
-                          }
-                          className="w-full mt-0.5 px-2 py-1.5 border border-slate-300 rounded-lg text-xs font-mono font-bold dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                        />
-                      </div>
-                      <div>
-                        <label className="font-bold text-slate-800 text-[11px] dark:text-emerald-300">
-                          Default Selling Price (৳)
-                        </label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          value={newProd.sellingPrice}
-                          onChange={(e) =>
-                            setNewProd({ ...newProd, sellingPrice: parseFloat(e.target.value) || 0 })
-                          }
-                          className="w-full mt-0.5 px-2 py-1.5 border-2 border-emerald-500 bg-white rounded-lg text-xs font-mono font-bold text-slate-900 dark:border-emerald-600 dark:bg-slate-900 dark:text-emerald-200"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Product Barcode Card */}
-                  <div className="sm:col-span-2 bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-300 dark:border-emerald-700/80 rounded-xl p-3 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 text-[11px]">
-                        <Barcode className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        <span>Product Barcode / GTIN / EAN-13 (বারকোড নম্বর)</span>
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const rnd = Math.floor(1000000000 + Math.random() * 9000000000).toString();
-                          setNewProd({ ...newProd, barcode: `890${rnd.slice(0, 10)}` });
-                        }}
-                        className="px-2 py-1 bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-300 rounded-lg text-[10px] font-semibold flex items-center gap-1 cursor-pointer shrink-0 dark:bg-slate-800 dark:hover:bg-emerald-900 dark:text-emerald-300 dark:border-emerald-700"
-                      >
-                        <Sparkles className="w-3 h-3" />
-                        <span>Auto Generate Barcode</span>
-                      </button>
-                    </div>
-                    <input
-                      type="text"
-                      value={newProd.barcode}
-                      onChange={(e) => setNewProd({ ...newProd, barcode: e.target.value })}
-                      placeholder="Scan with barcode gun or type EAN-13 / GTIN code..."
-                      className="w-full px-2.5 py-1.5 border border-emerald-400 rounded-lg text-xs font-mono font-bold dark:border-emerald-700 bg-white dark:bg-slate-900 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-slate-900 dark:text-slate-100"
-                    />
-                    <div className="text-[10px] text-slate-600 dark:text-slate-300">
-                      💡 ইউএসবি বারকোড স্ক্যানার দিয়ে ড্রাগ বক্সের বারকোড সরাসরি স্ক্যান করতে পারেন
-                      অথবা অটো-জেনারেট বাটনে ক্লিক করুন।
-                    </div>
-                  </div>
-
-                  <div className="sm:col-span-2 flex items-center justify-between pt-1">
-                    <label className="flex items-center gap-1.5 cursor-pointer text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                      <input
-                        type="checkbox"
-                        checked={newProd.requiresPrescription}
-                        onChange={(e) =>
-                          setNewProd({ ...newProd, requiresPrescription: e.target.checked })
-                        }
-                        className="rounded text-emerald-600 focus:ring-emerald-500 dark:text-emerald-400"
-                      />
-                      <span>Requires Prescription (Schedule H / Rx)</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={ensureProductCreated}
-                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold cursor-pointer"
-                    >
-                      Save Medicine
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
 
           {/* CARD 2: 2. BATCH, DATES & QUANTITY */}
