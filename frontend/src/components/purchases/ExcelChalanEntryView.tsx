@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   FileSpreadsheet, 
   Plus, 
@@ -20,6 +20,7 @@ import {
 import { Medicine, Supplier, Batch, PurchaseOrder, PurchaseItem, SupplierLedgerEntry } from '../../types/pharmacy';
 import { PharmacyService } from '../../services/pharmacyService';
 import { batchApi, supplierApi } from '../../lib/api';
+import { AddMedicineModal } from '../inventory/AddMedicineModal';
 
 interface ExcelChalanEntryViewProps {
   onSuccess?: () => void;
@@ -47,8 +48,16 @@ export const ExcelChalanEntryView: React.FC<ExcelChalanEntryViewProps> = ({
   onSuccess,
   onNavigateToInventory 
 }) => {
-  const medicines = useMemo(() => PharmacyService.getMedicines(), []);
-  const suppliers = useMemo(() => PharmacyService.getSuppliers(), []);
+  const [medicines, setMedicines] = useState<Medicine[]>(() => PharmacyService.getMedicines());
+  const [suppliers, setSuppliers] = useState<Supplier[]>(() => PharmacyService.getSuppliers());
+  const [showAddMedModal, setShowAddMedModal] = useState(false);
+
+  useEffect(() => {
+    return PharmacyService.subscribe(() => {
+      setMedicines([...PharmacyService.getMedicines()]);
+      setSuppliers([...PharmacyService.getSuppliers()]);
+    });
+  }, []);
 
   // Header Chalan Metadata
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>(suppliers[0]?.id || '');
@@ -81,8 +90,8 @@ export const ExcelChalanEntryView: React.FC<ExcelChalanEntryViewProps> = ({
       expiryDate: defaultExpStr,
       chalanQuantity: 100,
       freeBonusQuantity: 0,
-      unitPurchasePrice: 10.50,
-      mrp: 12.00,
+      unitPurchasePrice: Number(med?.purchasePrice) || 0,
+      mrp: Number(med?.mrp || med?.sellingPrice) || 0,
       taxRate: med?.taxRate || 0,
       rackLocation: med?.rackLocation || 'Rack A-01'
     };
@@ -122,6 +131,8 @@ export const ExcelChalanEntryView: React.FC<ExcelChalanEntryViewProps> = ({
           updated.medicineName = found.name;
           updated.genericName = found.genericName;
           updated.dosageForm = found.dosageForm;
+          updated.unitPurchasePrice = Number(found.purchasePrice) || 0;
+          updated.mrp = Number(found.mrp || found.sellingPrice) || 0;
           updated.taxRate = found.taxRate || 0;
           updated.rackLocation = found.rackLocation || 'Rack A-01';
         }
@@ -686,6 +697,14 @@ export const ExcelChalanEntryView: React.FC<ExcelChalanEntryViewProps> = ({
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                onClick={() => setShowAddMedModal(true)}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer text-xs shadow-xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Medicine</span>
+              </button>
+              <button
+                type="button"
                 onClick={handleAddRow}
                 className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white font-bold hover:bg-slate-50 cursor-pointer text-xs"
               >
@@ -982,6 +1001,15 @@ export const ExcelChalanEntryView: React.FC<ExcelChalanEntryViewProps> = ({
           </div>
         </div>
       )}
+      <AddMedicineModal
+        isOpen={showAddMedModal}
+        onClose={() => setShowAddMedModal(false)}
+        suppliers={suppliers}
+        onSaved={(created) => {
+          setMedicines([...PharmacyService.getMedicines()]);
+          setRows((prev) => [...prev, createEmptyRow(created)]);
+        }}
+      />
     </div>
   );
 };

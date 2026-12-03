@@ -1,5 +1,7 @@
 import { 
   Medicine, 
+  MedicineCategory,
+  DosageForm,
   Batch, 
   Supplier, 
   Prescription, 
@@ -660,10 +662,142 @@ export class PharmacyService {
     return this.cache.medicines;
   }
 
+  public static async registerMasterMedicine(
+    input: Partial<Medicine> & { name: string; genericName: string }
+  ): Promise<Medicine> {
+    const sku = input.sku || `SKU-${Date.now()}`;
+    const dosageForm = (input.dosageForm || 'TABLET') as DosageForm;
+    const strength = input.strength?.trim() || '500mg';
+    const unitOfMeasure = (input.unitOfMeasure || 'Strip') as Medicine['unitOfMeasure'];
+    const packSize = Number(input.packSize) || 10;
+    const reorderLevel = Number(input.reorderLevel) || 20;
+    const rackLocation = input.rackLocation?.trim() || 'Rack A-01';
+    const requiresPrescription = input.requiresPrescription ?? true;
+    const isNarcoticOrSedative = Boolean(input.isNarcoticOrSedative);
+    const taxRate = Number(input.taxRate) || 5;
+    const purchasePrice = Number(input.purchasePrice) || 0;
+    const mrp = Number(input.mrp) || 0;
+    const sellingPrice = Number(input.sellingPrice) || mrp;
+    const category = (input.category || 'Antibiotics') as MedicineCategory;
+    const manufacturer = input.manufacturer?.trim() || 'General Manufacturer';
+    const barcode = input.barcode?.trim() || undefined;
+
+    const payload = {
+      name: input.name.trim(),
+      sku,
+      barcode: barcode || null,
+      dosageForm,
+      strength,
+      unitOfMeasure,
+      packSize,
+      reorderLevel,
+      defaultRackLocation: rackLocation,
+      requiresPrescription,
+      isNarcoticOrSedative,
+      vatRate: taxRate,
+      purchasePrice,
+      mrp,
+      sellingPrice,
+      description: input.description || '',
+      genericName: input.genericName.trim(),
+      categoryName: category,
+      manufacturerName: manufacturer,
+    };
+
+    // Unset cleared flag so newly added medicines persist across reloads
+    const flags = getClearedScopes();
+    if (flags.medicines) {
+      setClearedScopes({ ...flags, medicines: false });
+    }
+
+    let createdMed: Medicine | null = null;
+    try {
+      const apiCreated = await inventoryApi.createMedicine(payload);
+      createdMed = {
+        id: apiCreated.id,
+        sku: apiCreated.sku || sku,
+        name: apiCreated.name || payload.name,
+        genericName: apiCreated.generic?.name || payload.genericName,
+        brandName: input.brandName?.trim() || apiCreated.name || payload.name,
+        barcode: apiCreated.barcode || barcode,
+        category: (apiCreated.category?.name || category) as MedicineCategory,
+        dosageForm: (apiCreated.dosageForm || dosageForm) as DosageForm,
+        strength: apiCreated.strength || strength,
+        manufacturer: apiCreated.manufacturer?.name || manufacturer,
+        unitOfMeasure: (apiCreated.unitOfMeasure || unitOfMeasure) as Medicine['unitOfMeasure'],
+        packSize: Number(apiCreated.packSize || packSize),
+        reorderLevel: Number(apiCreated.reorderLevel || reorderLevel),
+        rackLocation: apiCreated.defaultRackLocation || rackLocation,
+        requiresPrescription: Boolean(apiCreated.requiresPrescription ?? requiresPrescription),
+        isNarcoticOrSedative: Boolean(apiCreated.isNarcoticOrSedative ?? isNarcoticOrSedative),
+        taxRate: Number(apiCreated.vatRate ?? taxRate),
+        purchasePrice,
+        mrp,
+        sellingPrice,
+        description: apiCreated.description || payload.description,
+        createdAt: apiCreated.createdAt || new Date().toISOString(),
+      };
+      await this.syncDatabase();
+    } catch (apiErr: any) {
+      if (apiErr?.response?.status && apiErr.response.status < 500) {
+        throw apiErr;
+      }
+      createdMed = {
+        id: input.id || `med-${Date.now()}`,
+        sku,
+        name: payload.name,
+        genericName: payload.genericName,
+        brandName: input.brandName?.trim() || payload.name,
+        barcode,
+        category,
+        dosageForm,
+        strength,
+        manufacturer,
+        unitOfMeasure,
+        packSize,
+        reorderLevel,
+        rackLocation,
+        requiresPrescription,
+        isNarcoticOrSedative,
+        taxRate,
+        purchasePrice,
+        mrp,
+        sellingPrice,
+        description: payload.description,
+        createdAt: new Date().toISOString(),
+      };
+    }
+
+    const exists = this.cache.medicines.some((m) => m.id === createdMed!.id);
+    if (exists) {
+      this.cache.medicines = this.cache.medicines.map((m) =>
+        m.id === createdMed!.id ? { ...m, ...createdMed! } : m
+      );
+    } else {
+      this.cache.medicines = [createdMed!, ...this.cache.medicines];
+    }
+    setLocalItem(STORAGE_KEYS.MEDICINES, this.cache.medicines);
+
+    AuditService.recordAuditLog({
+      userId: 'current-user',
+      userName: 'Pharmacist / Storekeeper',
+      userRole: 'Inventory Manager',
+      action: 'CREATE',
+      module: 'inventory',
+      targetEntityId: createdMed!.id,
+      targetEntityType: 'Medicine',
+      summary: `Registered product master: ${createdMed!.name} (${createdMed!.genericName}) • Cost ৳${purchasePrice.toFixed(2)}, MRP ৳${mrp.toFixed(2)}, Sell ৳${sellingPrice.toFixed(2)}`,
+      beforeState: null,
+      afterState: createdMed,
+    });
+
+    this.emitChange();
+    return createdMed!;
+  }
+
   public static async addMedicine(med: Medicine): Promise<void> {
     try {
-      await inventoryApi.createMedicine(med);
-      await this.syncDatabase();
+      await this.registerMasterMedicine(med);
     } catch (e) {
       console.error("Failed to add medicine", e);
     }

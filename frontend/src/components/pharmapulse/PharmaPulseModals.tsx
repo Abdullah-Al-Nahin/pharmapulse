@@ -130,11 +130,10 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
           <div className="grid grid-cols-2 gap-2">
             <button
               onClick={() => setSelectedMethod('print')}
-              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${
-                selectedMethod === 'print'
+              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${selectedMethod === 'print'
                   ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-900 dark:text-emerald-200'
                   : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-              }`}
+                }`}
             >
               <div className="flex items-center gap-1.5 font-bold text-xs">
                 <Printer className="w-4 h-4 text-emerald-600" />
@@ -145,11 +144,10 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
 
             <button
               onClick={() => setSelectedMethod('sms')}
-              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${
-                selectedMethod === 'sms'
+              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${selectedMethod === 'sms'
                   ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-900 dark:text-emerald-200'
                   : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-              }`}
+                }`}
             >
               <div className="flex items-center gap-1.5 font-bold text-xs">
                 <Smartphone className="w-4 h-4 text-emerald-600" />
@@ -160,11 +158,10 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
 
             <button
               onClick={() => setSelectedMethod('email')}
-              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${
-                selectedMethod === 'email'
+              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${selectedMethod === 'email'
                   ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-900 dark:text-emerald-200'
                   : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-              }`}
+                }`}
             >
               <div className="flex items-center gap-1.5 font-bold text-xs">
                 <Mail className="w-4 h-4 text-emerald-600" />
@@ -175,11 +172,10 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
 
             <button
               onClick={() => setSelectedMethod('both')}
-              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${
-                selectedMethod === 'both'
+              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${selectedMethod === 'both'
                   ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-900 dark:text-emerald-200'
                   : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-              }`}
+                }`}
             >
               <div className="flex items-center gap-1.5 font-bold text-xs">
                 <Printer className="w-4 h-4 text-emerald-600" />
@@ -443,42 +439,42 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
     normalizedPayMethod === 'due_credit' || normalizedPayMethod === 'credit'
       ? 'CREDIT / DUE'
       : normalizedPayMethod === 'bkash_nagad' || normalizedPayMethod === 'mfs'
-      ? 'MFS (bKash / Nagad)'
-      : normalizedPayMethod === 'card'
-      ? 'CARD POS'
-      : normalizedPayMethod === 'split'
-      ? 'SPLIT SETTLEMENT'
-      : 'CASH';
+        ? 'MFS (bKash / Nagad)'
+        : normalizedPayMethod === 'card'
+          ? 'CARD POS'
+          : normalizedPayMethod === 'split'
+            ? 'SPLIT SETTLEMENT'
+            : 'CASH';
 
   const statusBadge =
     dueAmount > 0.01 || paymentStatus === 'due'
       ? { label: 'CREDIT DUE', cls: 'bg-rose-100 text-rose-800 border-rose-300' }
       : paymentStatus === 'partially_paid'
-      ? { label: 'PARTIAL PAID', cls: 'bg-amber-100 text-amber-800 border-amber-300' }
-      : paymentStatus === 'draft'
-      ? { label: 'DRAFT PREVIEW', cls: 'bg-slate-200 text-slate-800 border-slate-300' }
-      : { label: 'PAID & VERIFIED', cls: 'bg-emerald-100 text-emerald-800 border-emerald-300' };
+        ? { label: 'PARTIAL PAID', cls: 'bg-amber-100 text-amber-800 border-amber-300' }
+        : paymentStatus === 'draft'
+          ? { label: 'DRAFT PREVIEW', cls: 'bg-slate-200 text-slate-800 border-slate-300' }
+          : { label: 'PAID & VERIFIED', cls: 'bg-emerald-100 text-emerald-800 border-emerald-300' };
 
   const effectiveCashPaid =
     grandTotal <= 0
       ? 0
       : cashPaid !== undefined
-      ? cashPaid
-      : normalizedPayMethod === 'cash'
-      ? Math.max(0, grandTotal - dueAmount)
-      : 0;
+        ? cashPaid
+        : normalizedPayMethod === 'cash'
+          ? Math.max(0, grandTotal - dueAmount)
+          : 0;
   const effectiveCashTendered =
     grandTotal <= 0
       ? 0
       : normalizedPayMethod === 'cash' && tenderedAmount > 0
-      ? tenderedAmount
-      : effectiveCashPaid;
+        ? tenderedAmount
+        : effectiveCashPaid;
   const effectiveChangeDue =
     grandTotal <= 0
       ? 0
       : normalizedPayMethod === 'cash'
-      ? Math.max(0, changeDue > 0 ? changeDue : effectiveCashTendered - effectiveCashPaid)
-      : 0;
+        ? Math.max(0, changeDue > 0 ? changeDue : effectiveCashTendered - effectiveCashPaid)
+        : 0;
 
   const effectiveCashier = cashierName || currentUser?.name || 'Duty Pharmacist';
   const effectiveRole = cashierRole || currentUser?.roleName || 'Pharmacist';
@@ -486,14 +482,14 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
     discountPercent !== undefined
       ? discountPercent
       : subtotal > 0
-      ? Number(((discount / subtotal) * 100).toFixed(1))
-      : 0;
+        ? Number(((discount / subtotal) * 100).toFixed(1))
+        : 0;
   const effectiveVatPct =
     vatPercent !== undefined
       ? vatPercent
       : taxableNet > 0
-      ? Number(((tax / taxableNet) * 100).toFixed(1))
-      : 0;
+        ? Number(((tax / taxableNet) * 100).toFixed(1))
+        : 0;
 
   const handlePrintMemo = (formatToPrint: '80mm' | 'a4' = paperFormat) => {
     const popup = window.open('', '_blank', 'width=920,height=780');
@@ -792,9 +788,8 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-fade-in"
     >
       <div
-        className={`w-full ${
-          paperFormat === 'a4' ? 'max-w-3xl' : 'max-w-md'
-        } bg-white dark:bg-[#111827] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 flex flex-col gap-3 max-h-[92vh] transition-all`}
+        className={`w-full ${paperFormat === 'a4' ? 'max-w-3xl' : 'max-w-md'
+          } bg-white dark:bg-[#111827] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 flex flex-col gap-3 max-h-[92vh] transition-all`}
       >
         {/* Top Modal Controls */}
         <div className="flex items-center justify-between pb-2.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
@@ -818,22 +813,20 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
               <button
                 type="button"
                 onClick={() => setPaperFormat('80mm')}
-                className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
-                  paperFormat === '80mm'
+                className={`px-2.5 py-1 rounded-md transition cursor-pointer ${paperFormat === '80mm'
                     ? 'bg-emerald-600 text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
+                  }`}
               >
                 80mm POS
               </button>
               <button
                 type="button"
                 onClick={() => setPaperFormat('a4')}
-                className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
-                  paperFormat === 'a4'
+                className={`px-2.5 py-1 rounded-md transition cursor-pointer ${paperFormat === 'a4'
                     ? 'bg-emerald-600 text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
+                  }`}
               >
                 A4 Memo
               </button>
@@ -1352,11 +1345,10 @@ export const GenericSubstitutionModal: React.FC<GenericSubstitutionModalProps> =
         </div>
 
         {/* Current Cart / Requested Item Summary */}
-        <div className={`p-3 rounded-xl border flex items-center justify-between ${
-          isOutOfStockOriginal
+        <div className={`p-3 rounded-xl border flex items-center justify-between ${isOutOfStockOriginal
             ? 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/50'
             : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700'
-        }`}>
+          }`}>
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
@@ -1405,11 +1397,10 @@ export const GenericSubstitutionModal: React.FC<GenericSubstitutionModalProps> =
                 return (
                   <div
                     key={sub.id}
-                    className={`p-3 rounded-xl border flex items-center justify-between transition-all ${
-                      isCurrent
+                    className={`p-3 rounded-xl border flex items-center justify-between transition-all ${isCurrent
                         ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-400/80 ring-1 ring-emerald-500/20'
                         : 'bg-white dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 hover:border-emerald-300'
-                    }`}
+                      }`}
                   >
                     <div className="flex flex-col">
                       <div className="flex items-center gap-2">
@@ -1604,11 +1595,10 @@ export const GenericSubstitutionModal: React.FC<GenericSubstitutionModalProps> =
               <button
                 onClick={handleFinalPharmacistApproval}
                 disabled={!pharmacistPin || !isConsentChecked}
-                className={`flex-1 py-2 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition ${
-                  pharmacistPin && isConsentChecked
+                className={`flex-1 py-2 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition ${pharmacistPin && isConsentChecked
                     ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-700/20'
                     : 'bg-slate-300 dark:bg-slate-800 text-slate-500 cursor-not-allowed'
-                }`}
+                  }`}
               >
                 <Check className="w-4 h-4" />
                 <span>Authorize & Swap Into Cart (ফার্মাসিস্ট নিশ্চিতকরণ)</span>
@@ -1719,11 +1709,10 @@ export const RxWarningModal: React.FC<RxWarningModalProps> = ({
                 <div
                   key={doc.id}
                   onClick={() => onSelectDoctor(doc)}
-                  className={`p-2 rounded-xl border text-xs cursor-pointer flex items-center justify-between transition-all ${
-                    isSelected
+                  className={`p-2 rounded-xl border text-xs cursor-pointer flex items-center justify-between transition-all ${isSelected
                       ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-1 ring-emerald-500/20'
                       : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-slate-300'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center gap-2">
                     <UserCheck className={`w-4 h-4 ${isSelected ? 'text-emerald-600' : 'text-slate-400'}`} />
@@ -1748,11 +1737,10 @@ export const RxWarningModal: React.FC<RxWarningModalProps> = ({
           <button
             disabled={!selectedDoctor}
             onClick={onProceedWithDoctor}
-            className={`w-full py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition ${
-              selectedDoctor
+            className={`w-full py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition ${selectedDoctor
                 ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-700/20'
                 : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-            }`}
+              }`}
           >
             <CheckCircle2 className="w-4 h-4" />
             <span>Attach Doctor & Proceed (Enter)</span>

@@ -19,10 +19,9 @@ import {
   Calculator,
   ClipboardCheck,
   PackageCheck,
-  Barcode,
-  Sparkles
+  Barcode
 } from 'lucide-react';
-import { Medicine, Batch, MedicineCategory, DosageForm, Supplier } from '../../types/pharmacy';
+import { Medicine, Batch, Supplier } from '../../types/pharmacy';
 import { MaskedCost, PermissionGuard } from '../common/PermissionGuard';
 import { usePermission } from '../../hooks/usePermission';
 import { BatchStockFefoTable } from './BatchStockFefoTable';
@@ -31,6 +30,7 @@ import { StockSegregationHub } from './StockSegregationHub';
 import { StockTransferHub } from './StockTransferHub';
 import { RackBinManager } from './RackBinManager';
 import { InvoiceInwardBatchModal } from './InvoiceInwardBatchModal';
+import { AddMedicineModal } from './AddMedicineModal';
 import { inventoryApi, batchApi, supplierApi } from '../../lib/api';
 import { PharmacyService } from '../../services/pharmacyService';
 import { InventoryAdvancedService } from '../../services/inventoryAdvancedService';
@@ -170,27 +170,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
   // Add Medicine Master Modal & Invoice-Wise Inward Batch Modal
   const [showAddModal, setShowAddModal] = useState(false);
   const [inwardModalOpen, setInwardModalOpen] = useState(false);
-  const [newMed, setNewMed] = useState<Partial<Medicine>>({
-    name: '',
-    genericName: '',
-    brandName: '',
-    barcode: '',
-    category: 'Antibiotics',
-    dosageForm: 'TABLET',
-    strength: '500mg',
-    manufacturer: '',
-    unitOfMeasure: 'Strip',
-    packSize: 10,
-    reorderLevel: 20,
-    rackLocation: 'Rack A-01',
-    requiresPrescription: true,
-    isNarcoticOrSedative: false,
-    taxRate: 5,
-    purchasePrice: 0,
-    mrp: 0,
-    sellingPrice: 0,
-    description: ''
-  });
 
   // Selected medicine for Invoice-Wise Inward Batch Modal
   const [batchModalMed, setBatchModalMed] = useState<Medicine | null>(null);
@@ -333,67 +312,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
     });
   }, [medicines, search, categoryFilter, stockFilter, medStockMap]);
 
-  // Submit Add Medicine
-  const handleSaveMedicine = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newMed.name || !newMed.genericName) {
-      alert('Please fill out medicine name and generic name.');
-      return;
-    }
-
-    try {
-      const payload = {
-        name: newMed.name,
-        sku: `SKU-${Date.now()}`,
-        barcode: newMed.barcode?.trim() || null,
-        dosageForm: newMed.dosageForm || 'TABLET',
-        strength: newMed.strength || '500mg',
-        unitOfMeasure: newMed.unitOfMeasure || 'Strip',
-        packSize: Number(newMed.packSize) || 10,
-        reorderLevel: Number(newMed.reorderLevel) || 20,
-        defaultRackLocation: newMed.rackLocation || 'Rack A-01',
-        requiresPrescription: !!newMed.requiresPrescription,
-        isNarcoticOrSedative: !!newMed.isNarcoticOrSedative,
-        vatRate: Number(newMed.taxRate) || 5,
-        purchasePrice: Number(newMed.purchasePrice) || 0,
-        mrp: Number(newMed.mrp) || 0,
-        sellingPrice: Number(newMed.sellingPrice) || 0,
-        description: newMed.description || '',
-        genericName: newMed.genericName,
-        categoryName: newMed.category,
-        manufacturerName: newMed.manufacturer || 'General Manufacturer',
-      };
-
-      await inventoryApi.createMedicine(payload);
-      refreshData();
-      setShowAddModal(false);
-      setNewMed({
-        name: '',
-        genericName: '',
-        brandName: '',
-        barcode: '',
-        category: 'Antibiotics',
-        dosageForm: 'TABLET',
-        strength: '500mg',
-        manufacturer: '',
-        unitOfMeasure: 'Strip',
-        packSize: 10,
-        reorderLevel: 20,
-        rackLocation: 'Rack A-01',
-        requiresPrescription: true,
-        isNarcoticOrSedative: false,
-        taxRate: 5,
-        purchasePrice: 0,
-        mrp: 0,
-        sellingPrice: 0,
-        description: ''
-      });
-    } catch (e) {
-      console.error("Failed to add medicine", e);
-      alert("Failed to add medicine. See console.");
-    }
-  };
-
   // Submit Stock Deduction / Write-off
   const handleDeductSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -508,14 +426,23 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
         <div className="flex items-center gap-2">
           <PermissionGuard permission="inventory:product:create">
             <button
+              onClick={() => setShowAddModal(true)}
+              className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{isBn ? 'নতুন ওষুধ যোগ করুন' : 'Add Medicine'}</span>
+            </button>
+          </PermissionGuard>
+          <PermissionGuard permission="inventory:product:create">
+            <button
               onClick={() => {
                 setBatchModalMed(null);
                 setInwardModalOpen(true);
               }}
-              className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2 rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
-              <span>{isBn ? 'ওষুধ / ব্যাচ যোগ করুন' : 'Add Medicine'}</span>
+              <span>{isBn ? 'ব্যাচ যোগ করুন' : 'Inward Batch'}</span>
             </button>
           </PermissionGuard>
         </div>
@@ -889,261 +816,12 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
 
 
       {/* --- ADD MEDICINE MODAL --- */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-2xl shadow-2xl max-w-xl w-full overflow-hidden border border-slate-200 dark:border-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500">
-            <div className="bg-slate-900 dark:bg-slate-950 text-white px-5 py-3.5 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-white">Add New Pharmaceutical Product</h3>
-                <p className="text-xs text-slate-400">Register master medicine specifications</p>
-              </div>
-              <button onClick={() => setShowAddModal(false)} className="text-slate-400 hover:text-white cursor-pointer">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveMedicine} className="p-5 space-y-4 max-h-[80vh] overflow-y-auto text-xs text-slate-900 dark:text-slate-100">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="col-span-2">
-                  <label className="font-bold text-slate-700 dark:text-slate-200">Commercial / Product Name *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g., Amoxicillin + Clavulanate 625mg"
-                    value={newMed.name}
-                    onChange={(e) => setNewMed({ ...newMed, name: e.target.value })}
-                    className="w-full mt-1 px-3 py-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-lg text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-slate-700 dark:text-slate-200">Generic / Chemical Name *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g., Amoxicillin & Potassium Clavulanate"
-                    value={newMed.genericName}
-                    onChange={(e) => setNewMed({ ...newMed, genericName: e.target.value })}
-                    className="w-full mt-1 px-3 py-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-lg text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-slate-700 dark:text-slate-200">Brand Name (Optional)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g., Augmentin Duo"
-                    value={newMed.brandName}
-                    onChange={(e) => setNewMed({ ...newMed, brandName: e.target.value })}
-                    className="w-full mt-1 px-3 py-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-lg text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-slate-700 dark:text-slate-200">Therapeutic Category</label>
-                  <select
-                    value={newMed.category}
-                    onChange={(e) => setNewMed({ ...newMed, category: e.target.value as any })}
-                    className="w-full mt-1 px-3 py-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg text-xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                  >
-                    <option value="Antibiotics">Antibiotics</option>
-                    <option value="Analgesics & Antipyretics">Analgesics & Antipyretics</option>
-                    <option value="Cardiovascular">Cardiovascular</option>
-                    <option value="Antidiabetic">Antidiabetic</option>
-                    <option value="Respiratory">Respiratory</option>
-                    <option value="Gastrointestinal">Gastrointestinal</option>
-                    <option value="Dermatology">Dermatology</option>
-                    <option value="Vitamins & Supplements">Vitamins & Supplements</option>
-                    <option value="Ophthalmic & ENT">Ophthalmic & ENT</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="font-bold text-slate-700 dark:text-slate-200">Dosage Form</label>
-                  <select
-                    value={newMed.dosageForm}
-                    onChange={(e) => setNewMed({ ...newMed, dosageForm: e.target.value as any })}
-                    className="w-full mt-1 px-3 py-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg text-xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                  >
-                    <option value="TABLET">Tablet</option>
-                    <option value="CAPSULE">Capsule</option>
-                    <option value="SYRUP">Syrup</option>
-                    <option value="SUSPENSION">Suspension</option>
-                    <option value="INJECTION">Injection</option>
-                    <option value="OINTMENT_CREAM">Ointment / Cream</option>
-                    <option value="EYE_EAR_DROPS">Eye / Ear Drops</option>
-                    <option value="INHALER_RESPULE">Inhaler / Respule</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="font-bold text-slate-700 dark:text-slate-200">Strength Specification</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. 500mg, 10ml, 100mcg"
-                    value={newMed.strength}
-                    onChange={(e) => setNewMed({ ...newMed, strength: e.target.value })}
-                    className="w-full mt-1 px-3 py-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-lg text-xs"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between">
-                    <label className="font-bold text-slate-700 dark:text-slate-200">Manufacturer / Company</label>
-                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">Select or type new</span>
-                  </div>
-                  <input
-                    type="text"
-                    list="registered-suppliers-list"
-                    placeholder="e.g. Square Pharmaceuticals PLC, Beximco, Incepta"
-                    value={newMed.manufacturer}
-                    onChange={(e) => setNewMed({ ...newMed, manufacturer: e.target.value })}
-                    className="w-full mt-1 px-3 py-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                  />
-                  <datalist id="registered-suppliers-list">
-                    {suppliers.map((sup) => (
-                      <option key={sup.id} value={sup.companyName}>
-                        {sup.companyName} ({sup.name})
-                      </option>
-                    ))}
-                  </datalist>
-                </div>
-
-                <div>
-                  <label className="font-bold text-slate-700 dark:text-slate-200">Rack / Storage Location</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Rack A-01 or Cold Storage"
-                    value={newMed.rackLocation}
-                    onChange={(e) => setNewMed({ ...newMed, rackLocation: e.target.value })}
-                    className="w-full mt-1 px-3 py-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-lg text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-slate-700 dark:text-slate-200">Reorder Alert Level</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={newMed.reorderLevel}
-                    onChange={(e) => setNewMed({ ...newMed, reorderLevel: parseInt(e.target.value) || 10 })}
-                    className="w-full mt-1 px-3 py-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg text-xs placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                  />
-                </div>
-
-                {/* Master Unit Pricing (Auto-fetched during Invoice-Wise Batch Entry) */}
-                <div className="col-span-2 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3 grid grid-cols-3 gap-2.5">
-                  <div>
-                    <label className="font-bold text-slate-700 dark:text-slate-200">
-                      {isBn ? 'মাস্টার ক্রয়মূল্য (৳)' : 'Master Cost Price (৳)'}
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={newMed.purchasePrice ?? 0}
-                      onChange={(e) => setNewMed({ ...newMed, purchasePrice: parseFloat(e.target.value) || 0 })}
-                      className="w-full mt-1 px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-mono placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold text-slate-700 dark:text-slate-200">
-                      {isBn ? 'মাস্টার এমআরপি (৳)' : 'Master MRP (৳)'}
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={newMed.mrp ?? 0}
-                      onChange={(e) => setNewMed({ ...newMed, mrp: parseFloat(e.target.value) || 0 })}
-                      className="w-full mt-1 px-2.5 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-mono placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold text-emerald-700 dark:text-emerald-400">
-                      {isBn ? 'মাস্টার বিক্রয়মূল্য (৳)' : 'Master Selling Price (৳)'}
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={newMed.sellingPrice ?? 0}
-                      onChange={(e) => setNewMed({ ...newMed, sellingPrice: parseFloat(e.target.value) || 0 })}
-                      className="w-full mt-1 px-2.5 py-1.5 border border-emerald-300 dark:border-emerald-700 bg-emerald-50/40 dark:bg-emerald-950/50 rounded-lg text-xs font-mono font-bold text-emerald-900 dark:text-emerald-300 placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                    />
-                  </div>
-                </div>
-
-                {/* Product Barcode / GTIN Integration */}
-                <div className="col-span-2 bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 rounded-xl p-3.5 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 text-xs">
-                      <Barcode className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                      <span>Product Barcode / GTIN / EAN-13 (বারকোড নম্বর)</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const randomDigits = Math.floor(1000000000 + Math.random() * 9000000000).toString();
-                        setNewMed({ ...newMed, barcode: `890${randomDigits.slice(0, 10)}` });
-                      }}
-                      className="px-2.5 py-1 text-[11px] font-semibold bg-white dark:bg-slate-800 hover:bg-emerald-100 dark:hover:bg-emerald-900 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>Auto Generate Barcode</span>
-                    </button>
-                  </div>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      placeholder="Scan with barcode gun or type EAN-13 / GTIN code..."
-                      value={newMed.barcode || ''}
-                      onChange={(e) => setNewMed({ ...newMed, barcode: e.target.value })}
-                      className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 rounded-lg text-xs font-mono font-bold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                  </div>
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] text-slate-500 dark:text-slate-400">
-                    <span>💡 ইউএসবি বারকোড স্ক্যানার দিয়ে ড্রাগ বক্সের বারকোড সরাসরি স্ক্যান করতে পারেন অথবা অটো-জেনারেট বাটনে ক্লিক করুন।</span>
-                    {newMed.barcode && (
-                      <span className="font-mono text-emerald-700 dark:text-emerald-300 font-bold bg-emerald-100 dark:bg-emerald-950 px-2 py-0.5 rounded border border-emerald-300 dark:border-emerald-700 shrink-0">
-                        GTIN: {newMed.barcode}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="col-span-2 flex items-center gap-6 pt-2">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={newMed.requiresPrescription}
-                      onChange={(e) => setNewMed({ ...newMed, requiresPrescription: e.target.checked })}
-                      className="rounded text-emerald-600 focus:ring-emerald-500 dark:text-emerald-400"
-                    />
-                    <span className="font-bold text-slate-800 dark:text-slate-200">Requires Prescription (Schedule H / Rx)</span>
-                  </label>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg font-semibold cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold shadow-xs cursor-pointer"
-                >
-                  Save Medicine
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <AddMedicineModal
+        isOpen={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        suppliers={suppliers}
+        onSaved={refreshData}
+      />
 
       {/* --- INVOICE-WISE INWARD BATCH ENTRY MODAL --- */}
       <InvoiceInwardBatchModal

@@ -19,6 +19,7 @@ import { PharmacyService } from '../../services/pharmacyService';
 import { inventoryApi, batchApi, supplierApi } from '../../lib/api';
 import { PermissionGuard } from '../common/PermissionGuard';
 import { InvoiceInwardBatchModal } from '../inventory/InvoiceInwardBatchModal';
+import { AddMedicineModal } from '../inventory/AddMedicineModal';
 import { getCurrentLocale, subscribeLocale } from '../../utils/i18nFormatter';
 
 interface BatchExpiryViewProps {
@@ -34,6 +35,7 @@ export const BatchExpiryView: React.FC<BatchExpiryViewProps> = ({ onDataChanged 
   const [batches, setBatches] = useState<Batch[]>(() => PharmacyService.getBatches());
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => PharmacyService.getSuppliers());
   const [inwardModalOpen, setInwardModalOpen] = useState(false);
+  const [showAddMedModal, setShowAddMedModal] = useState(false);
   const [search, setSearch] = useState('');
   const [activeRadarTab, setActiveRadarTab] = useState<'all' | 'expired' | 'critical' | 'near' | 'healthy' | 'quarantined'>('all');
 
@@ -246,11 +248,20 @@ export const BatchExpiryView: React.FC<BatchExpiryViewProps> = ({ onDataChanged 
           </div>
           <PermissionGuard permission="inventory:product:create">
             <button
-              onClick={() => setInwardModalOpen(true)}
+              onClick={() => setShowAddMedModal(true)}
               className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
-              <span>{isBn ? 'ওষুধ / ব্যাচ যোগ করুন' : 'Add Medicine'}</span>
+              <span>{isBn ? 'নতুন ওষুধ যোগ করুন' : 'Add Medicine'}</span>
+            </button>
+          </PermissionGuard>
+          <PermissionGuard permission="inventory:product:create">
+            <button
+              onClick={() => setInwardModalOpen(true)}
+              className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{isBn ? 'ব্যাচ যোগ করুন' : 'Inward Batch'}</span>
             </button>
           </PermissionGuard>
         </div>
@@ -555,6 +566,13 @@ export const BatchExpiryView: React.FC<BatchExpiryViewProps> = ({ onDataChanged 
         onClose={() => setInwardModalOpen(false)}
         medicines={medicines}
         batches={batches}
+        suppliers={suppliers}
+        onSaved={refreshBatches}
+      />
+
+      <AddMedicineModal
+        isOpen={showAddMedModal}
+        onClose={() => setShowAddMedModal(false)}
         suppliers={suppliers}
         onSaved={refreshBatches}
       />

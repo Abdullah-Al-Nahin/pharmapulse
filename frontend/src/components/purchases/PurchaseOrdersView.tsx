@@ -41,6 +41,7 @@ import { PurchaseOrderSuggester } from './PurchaseOrderSuggester';
 import { AdvancedPurchaseHub } from './AdvancedPurchaseHub';
 import { CompanyStockValuationView } from './CompanyStockValuationView';
 import { ExcelChalanEntryView } from './ExcelChalanEntryView';
+import { AddMedicineModal } from '../inventory/AddMedicineModal';
 import { supplierApi, batchApi } from '../../lib/api';
 import { AuditService } from '../../services/auditService';
 
@@ -152,6 +153,10 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
   const [poNotes, setPoNotes] = useState<string>('');
 
   // PO Product Grid Line Items
+  const [showAddMedModal, setShowAddMedModal] = useState(false);
+  const toPoUnitType = (u?: string): 'Box' | 'Strip' | 'Piece' =>
+    u === 'Box' || u === 'Piece' ? u : 'Strip';
+
   const [poItems, setPoItems] = useState<Array<{
     medicineId: string;
     unitType: 'Box' | 'Strip' | 'Piece';
@@ -166,15 +171,15 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
   }>>([
     {
       medicineId: medicines[0]?.id || '',
-      unitType: 'Box',
+      unitType: toPoUnitType(medicines[0]?.unitOfMeasure),
       packSize: medicines[0]?.packSize || 10,
-      unitPurchasePrice: 5.50,
+      unitPurchasePrice: Number(medicines[0]?.purchasePrice) || 0,
       orderedQuantity: 50,
       freeQuantity: 5,
-      expectedMrp: 12.50,
-      sellingPrice: 11.00,
+      expectedMrp: Number(medicines[0]?.mrp || medicines[0]?.sellingPrice) || 0,
+      sellingPrice: Number(medicines[0]?.sellingPrice || medicines[0]?.mrp) || 0,
       discountPercent: 2.5,
-      taxRate: 5,
+      taxRate: medicines[0]?.taxRate ?? 5,
     }
   ]);
 
@@ -275,13 +280,13 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
       ...poItems,
       {
         medicineId: defaultMed?.id || '',
-        unitType: 'Box',
+        unitType: toPoUnitType(defaultMed?.unitOfMeasure),
         packSize: defaultMed?.packSize || 10,
-        unitPurchasePrice: 4.20,
+        unitPurchasePrice: Number(defaultMed?.purchasePrice) || 0,
         orderedQuantity: 20,
         freeQuantity: 0,
-        expectedMrp: 10.00,
-        sellingPrice: 9.00,
+        expectedMrp: Number(defaultMed?.mrp || defaultMed?.sellingPrice) || 0,
+        sellingPrice: Number(defaultMed?.sellingPrice || defaultMed?.mrp) || 0,
         discountPercent: 0,
         taxRate: defaultMed?.taxRate || 5,
       }
@@ -303,8 +308,12 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
     if (field === 'medicineId') {
       const med = medicines.find(m => m.id === value);
       if (med) {
+        item.unitType = toPoUnitType(med.unitOfMeasure);
         item.packSize = med.packSize || 10;
         item.taxRate = med.taxRate || 5;
+        item.unitPurchasePrice = Number(med.purchasePrice) || 0;
+        item.expectedMrp = Number(med.mrp || med.sellingPrice) || 0;
+        item.sellingPrice = Number(med.sellingPrice || med.mrp) || 0;
       }
     }
 
@@ -1196,15 +1205,25 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
                 </p>
               </div>
 
-              <button
-                type="button"
-                id="btn-add-po-row"
-                onClick={handleAddPoItemRow}
-                className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Medicine Row</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddMedModal(true)}
+                  className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Medicine</span>
+                </button>
+                <button
+                  type="button"
+                  id="btn-add-po-row"
+                  onClick={handleAddPoItemRow}
+                  className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Medicine Row</span>
+                </button>
+              </div>
             </div>
 
             {/* Itemized Grid Table */}
@@ -2321,6 +2340,30 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
           </div>
         </div>
       )}
+
+      <AddMedicineModal
+        isOpen={showAddMedModal}
+        onClose={() => setShowAddMedModal(false)}
+        suppliers={suppliers}
+        onSaved={(created) => {
+          refreshData();
+          setPoItems((prev) => [
+            ...prev,
+            {
+              medicineId: created.id,
+              unitType: toPoUnitType(created.unitOfMeasure),
+              packSize: created.packSize || 10,
+              unitPurchasePrice: Number(created.purchasePrice) || 0,
+              orderedQuantity: 20,
+              freeQuantity: 0,
+              expectedMrp: Number(created.mrp || created.sellingPrice) || 0,
+              sellingPrice: Number(created.sellingPrice || created.mrp) || 0,
+              discountPercent: 0,
+              taxRate: created.taxRate || 5,
+            },
+          ]);
+        }}
+      />
 
     </div>
   );
