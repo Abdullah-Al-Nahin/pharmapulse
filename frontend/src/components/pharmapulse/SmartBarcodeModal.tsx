@@ -178,8 +178,8 @@ export const SmartBarcodeModal: React.FC<SmartBarcodeModalProps> = ({
   const marginPercent = scannedItem && scannedItem.sellingPrice > 0 ? (unitProfit / scannedItem.sellingPrice) * 100 : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-xs animate-fade-in">
-      <div className="w-full max-w-2xl bg-white dark:bg-[#151922] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/65 backdrop-blur-xs animate-fade-in">
+      <div className="w-full max-w-2xl bg-white dark:bg-[#151922] rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-modal-dvh">
         {/* Header */}
         <div className="px-5 py-4 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-3">

@@ -363,12 +363,12 @@ export const InvoiceInwardBatchModal: React.FC<InvoiceInwardBatchModalProps> = (
   return (
     <div
       data-no-translate="true"
-      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="inward-modal-title"
     >
-      <div className="bg-white text-slate-900 rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200 flex flex-col max-h-[94vh] dark:bg-[#111827] dark:text-white dark:border-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500">
+      <div className="bg-white text-slate-900 rounded-t-2xl sm:rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200 flex flex-col max-h-modal-dvh dark:bg-[#111827] dark:text-white dark:border-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500">
         {/* Dark Navy Header matching Reference Screenshot 1 */}
         <div className="bg-[#0f172a] text-white px-5 py-4 flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0">

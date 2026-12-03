@@ -90,8 +90,8 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
-      <div className="w-full max-w-md bg-white dark:bg-[#161b26] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 flex flex-col gap-4">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+      <div className="w-full max-w-md bg-white dark:bg-[#161b26] rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 flex flex-col gap-4 max-h-modal-dvh overflow-y-auto">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center text-emerald-600">
@@ -785,11 +785,11 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
     <div
       data-no-translate="true"
       data-english-memo="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-fade-in"
     >
       <div
         className={`w-full ${paperFormat === 'a4' ? 'max-w-3xl' : 'max-w-md'
-          } bg-white dark:bg-[#111827] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 flex flex-col gap-3 max-h-[92vh] transition-all`}
+          } bg-white dark:bg-[#111827] rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-4 sm:p-5 flex flex-col gap-3 max-h-modal-dvh transition-all`}
       >
         {/* Top Modal Controls */}
         <div className="flex items-center justify-between pb-2.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
@@ -1314,8 +1314,8 @@ export const GenericSubstitutionModal: React.FC<GenericSubstitutionModalProps> =
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
-      <div className="w-full max-w-xl bg-white dark:bg-[#161b26] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 flex flex-col gap-4 max-h-[90vh] overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+      <div className="w-full max-w-xl bg-white dark:bg-[#161b26] rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 flex flex-col gap-4 max-h-modal-dvh overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
@@ -1649,8 +1649,8 @@ export const RxWarningModal: React.FC<RxWarningModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
-      <div className="w-full max-w-lg bg-white dark:bg-[#161b26] rounded-2xl border border-rose-200 dark:border-rose-900/50 shadow-2xl p-5 flex flex-col gap-4">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
+      <div className="w-full max-w-lg bg-white dark:bg-[#161b26] rounded-t-2xl sm:rounded-2xl border border-rose-200 dark:border-rose-900/50 shadow-2xl p-5 flex flex-col gap-4 max-h-modal-dvh overflow-y-auto">
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-rose-100 dark:border-rose-950">
           <div className="flex items-center gap-2.5">

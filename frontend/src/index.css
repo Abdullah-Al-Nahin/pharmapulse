@@ -138,6 +138,66 @@ html[lang="bn"] textarea {
   font-variant-numeric: tabular-nums;
 }
 
+/* ── Mobile + Desktop Touch, Viewport & Scrollbar Ergonomics ── */
+.app-dvh {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.max-h-modal-dvh {
+  max-height: 92vh;
+  max-height: 92dvh;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+button,
+a,
+input,
+select,
+textarea,
+[role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Prevent iOS Safari & mobile browsers from auto-zooming on inputs < 16px while preserving dense desktop sizing */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.4);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(100, 116, 139, 0.65);
+  }
+}
+
 /* ── Smooth theme transitions ── */
 *, *::before, *::after {
   transition-property: background-color, border-color, color, fill, stroke;

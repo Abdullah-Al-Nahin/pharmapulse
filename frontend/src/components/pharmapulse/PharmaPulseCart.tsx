@@ -54,6 +54,7 @@ interface PharmaPulseCartProps {
   onOpenPriceHistoryModal?: (drugName?: string) => void;
   onOpenSmartBarcodeModal?: () => void;
   refreshTrigger?: number;
+  orderNumber?: string;
 }
 
 export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
@@ -78,7 +79,8 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
   onOpenSubstituteModal,
   onOpenPriceHistoryModal,
   onOpenSmartBarcodeModal,
-  refreshTrigger = 0
+  refreshTrigger = 0,
+  orderNumber = 'LIVE POS'
 }) => {
   const { canViewProfits, canViewCosts } = useAuth();
   const [showProfitBreakdown, setShowProfitBreakdown] = useState<boolean>(true);
@@ -197,23 +199,23 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Keyboard Hotkeys Ribbon */}
-      <div className="p-3 rounded-2xl bg-white dark:bg-[#161b26] border border-slate-200 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-1.5 flex-wrap text-xs">
+      {/* Keyboard Hotkeys Ribbon (scrollable single-strip on mobile, wrapped on desktop) */}
+      <div className="p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-[#161b26] border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
+        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none sm:flex-wrap text-xs pb-0.5 sm:pb-0">
           <button
             onClick={() => searchInputRef.current?.focus()}
-            className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 transition"
+            className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
           >
-            <kbd className="text-emerald-600 dark:text-emerald-400 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-slate-200 dark:border-slate-700 text-[10px]">
+            <kbd className="hidden sm:inline text-emerald-600 dark:text-emerald-400 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-slate-200 dark:border-slate-700 text-[10px]">
               F2
             </kbd>
             <span>Quick Search</span>
           </button>
           <button
             onClick={onOpenSmartBarcodeModal}
-            className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-emerald-100 transition"
+            className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-emerald-100 transition whitespace-nowrap shrink-0"
           >
-            <kbd className="text-emerald-700 dark:text-emerald-300 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-emerald-300 text-[10px]">
+            <kbd className="hidden sm:inline text-emerald-700 dark:text-emerald-300 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-emerald-300 text-[10px]">
               F3
             </kbd>
             <Scan className="w-3 h-3 text-emerald-600" />
@@ -222,13 +224,13 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
           {canViewCosts && (
             <button
               onClick={() => onOpenPriceHistoryModal && onOpenPriceHistoryModal('Napa 500')}
-              className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 transition"
+              className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
             >
               <History className="w-3 h-3 text-indigo-600" />
               <span>Price History</span>
             </button>
           )}
-          <div className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 shadow-2xs">
+          <div className="hidden md:flex px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium items-center gap-1.5 shadow-2xs whitespace-nowrap shrink-0">
             <kbd className="text-emerald-600 dark:text-emerald-400 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-slate-200 dark:border-slate-700 text-[10px]">
               F4
             </kbd>
@@ -236,17 +238,17 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
           </div>
           <button
             onClick={onHoldCart}
-            className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 transition"
+            className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
           >
-            <kbd className="text-orange-600 dark:text-orange-400 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-slate-200 dark:border-slate-700 text-[10px]">
+            <kbd className="hidden sm:inline text-orange-600 dark:text-orange-400 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-slate-200 dark:border-slate-700 text-[10px]">
               F8
             </kbd>
-            <span>Hold Cart ({heldCount})</span>
+            <span>Hold ({heldCount})</span>
           </button>
           {heldCount > 0 && onOpenHeldOrdersModal && (
             <button
               onClick={onOpenHeldOrdersModal}
-              className="px-2.5 py-1 rounded-lg bg-orange-50 dark:bg-orange-950/40 border border-orange-300 dark:border-orange-800 text-orange-700 dark:text-orange-300 font-bold flex items-center gap-1.5 shadow-2xs hover:bg-orange-100 transition"
+              className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-orange-50 dark:bg-orange-950/40 border border-orange-300 dark:border-orange-800 text-orange-700 dark:text-orange-300 font-bold flex items-center gap-1.5 shadow-2xs hover:bg-orange-100 transition whitespace-nowrap shrink-0"
             >
               <Clock className="w-3 h-3 text-orange-600" />
               <span>Recall Held ({heldCount})</span>
@@ -254,7 +256,7 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
           )}
           <button
             onClick={onProcessCheckout}
-            className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 transition"
+            className="hidden sm:flex px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
           >
             <kbd className="text-emerald-600 dark:text-emerald-400 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-slate-200 dark:border-slate-700 text-[10px]">
               F10
@@ -263,16 +265,16 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
           </button>
           <button
             onClick={onClearCart}
-            className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 transition"
+            className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
           >
-            <kbd className="text-rose-600 dark:text-rose-400 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-slate-200 dark:border-slate-700 text-[10px]">
+            <kbd className="hidden sm:inline text-rose-600 dark:text-rose-400 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-slate-200 dark:border-slate-700 text-[10px]">
               Esc
             </kbd>
             <span>Clear</span>
           </button>
         </div>
 
-        <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400 text-[11px] font-medium">
+        <div className="hidden sm:flex items-center gap-3 text-slate-500 dark:text-slate-400 text-[11px] font-medium">
           <span className="flex items-center gap-1">
             <Snowflake className="w-3.5 h-3.5 text-sky-500" />
             <span>Cold Chain Monitor Active</span>
@@ -559,7 +561,7 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
               </span>
             )}
             <span className="font-mono text-[11px] text-slate-400 font-semibold">
-              Order #RX-2026-9041
+              {orderNumber}
             </span>
             <button
               onClick={onClearCart}
@@ -571,8 +573,126 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
           </div>
         </div>
 
-        {/* Table Body */}
-        <div className="overflow-x-auto">
+        {/* Mobile Touch-Optimized Cart Cards (< 768px) */}
+        <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800/70">
+          {cart.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-400 dark:text-slate-500">
+              Cart is empty. Search or scan a barcode above to add medicines.
+            </div>
+          ) : (
+            cart.map((item) => {
+              const lineTotal = item.price * item.qty * (1 - item.disc / 100);
+              return (
+                <div
+                  key={`mobile-${item.id}`}
+                  className={`p-3 space-y-2.5 ${
+                    item.isUrgent ? 'bg-orange-50/40 dark:bg-orange-950/20' : ''
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-bold text-sm text-slate-900 dark:text-white">
+                          {item.name}
+                        </span>
+                        {item.isRxRequired && (
+                          <span className="px-1.5 py-0.2 rounded bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-bold text-[9px]">
+                            Rx
+                          </span>
+                        )}
+                        {item.isColdChain && (
+                          <span className="px-1.5 py-0.2 rounded bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 font-bold text-[9px]">
+                            2°C–8°C
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                        {item.sub} • {item.company}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveItem(item.id)}
+                      aria-label={`Remove ${item.name}`}
+                      className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center justify-center shrink-0"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                    <span className="font-mono font-bold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                      Batch: {item.batch}
+                    </span>
+                    <span className="font-mono font-semibold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                      Exp: {item.exp}
+                    </span>
+                    <span className="ml-auto font-mono font-bold text-slate-700 dark:text-slate-200">
+                      Rate: ৳{(item.price || 0).toFixed(2)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-1">
+                      <button
+                        type="button"
+                        onClick={() => onUpdateQty(item.id, -1)}
+                        className="w-8 h-8 rounded-lg bg-white dark:bg-slate-700 text-slate-800 dark:text-white font-black text-sm shadow-2xs flex items-center justify-center"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="number"
+                        min="1"
+                        value={item.qty}
+                        onChange={(e) => {
+                          const val = parseInt(e.target.value, 10);
+                          onSetQty(item.id, isNaN(val) ? 1 : val);
+                        }}
+                        className="w-11 bg-transparent text-center font-mono text-sm font-black text-slate-900 dark:text-white outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => onUpdateQty(item.id, 1)}
+                        className="w-8 h-8 rounded-lg bg-white dark:bg-slate-700 text-slate-800 dark:text-white font-black text-sm shadow-2xs flex items-center justify-center"
+                      >
+                        +
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold text-slate-500">Disc%</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={item.disc}
+                        onChange={(e) => onSetDisc(item.id, parseFloat(e.target.value) || 0)}
+                        className="w-12 text-right bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 py-1 text-slate-900 dark:text-white font-mono text-xs"
+                      />
+                    </div>
+
+                    <div className="text-right">
+                      <div className="font-mono text-sm font-black text-emerald-700 dark:text-emerald-400">
+                        ৳{lineTotal.toFixed(2)}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onOpenSubstituteModal && onOpenSubstituteModal(item)}
+                        className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-0.5"
+                      >
+                        <ArrowLeftRight className="w-2.5 h-2.5" />
+                        <span>Substitute</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table Body (>= 768px — untouched 2D keyboard nav) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50/50 dark:bg-slate-800/30 border-b border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider">

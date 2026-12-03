@@ -1,7 +1,6 @@
-import React, { Component, useState, useEffect, useRef } from 'react';
+import React, { Component, Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { PharmaPulseSidebar } from './PharmaPulseSidebar';
 import { PharmaPulseHeader } from './PharmaPulseHeader';
-import { PharmaPulseKpiRow } from './PharmaPulseKpiRow';
 import { PharmaPulseCart } from './PharmaPulseCart';
 import { PharmaPulseCheckout } from './PharmaPulseCheckout';
 import {
@@ -11,9 +10,6 @@ import {
   RxWarningModal,
   REGISTERED_DOCTORS,
 } from './PharmaPulseModals';
-import { SmartBarcodeModal } from './SmartBarcodeModal';
-import { PriceHistoryModal } from './PriceHistoryModal';
-import { PharmacyCommandCenter } from './PharmacyCommandCenter';
 import {
   PharmaCartItem,
   AlternativeDrug,
@@ -22,23 +18,19 @@ import {
   DoctorInfo,
   GenericSubstituteOption,
 } from '../../types/pharmapulse';
-import { CheckCircle2, AlertTriangle, Info, X, Building2, Clock } from 'lucide-react';
-import { InventoryView } from '../inventory/InventoryView';
-import { PrescriptionView } from '../prescriptions/PrescriptionView';
-import { PurchaseOrdersView } from '../purchases/PurchaseOrdersView';
-import { AccountingAnalyticsView } from '../accounting/AccountingAnalyticsView';
-import { DashboardView } from '../dashboard/DashboardView';
-import { RoleManagementView } from '../rbac/RoleManagementView';
-import { SalesReturnView } from '../returns/SalesReturnView';
-import { CustomerManagementView } from '../customers/CustomerManagementView';
-import { StockAdjustmentAuditView } from '../inventory/StockAdjustmentAuditView';
-import { BatchExpiryView } from '../batches/BatchExpiryView';
-import { MultiBranchHub } from '../branches/MultiBranchHub';
-import { ExecutiveDashboardView } from '../executive/ExecutiveDashboardView';
-import { InvoiceSalesCashLedgerView } from '../sales/InvoiceSalesCashLedgerView';
-import { DailyCashbookExpensesView } from '../sales/DailyCashbookExpensesView';
-import { InventoryAnomalyModal } from '../inventory/InventoryAnomalyModal';
-import { DatabaseControlView } from '../admin/DatabaseControlView';
+import {
+  CheckCircle2,
+  AlertTriangle,
+  Info,
+  X,
+  Building2,
+  Clock,
+  ShoppingCart,
+  Receipt,
+  Wallet,
+  Boxes,
+  Menu,
+} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { AuditService } from '../../services/auditService';
 import { PharmacyService } from '../../services/pharmacyService';
@@ -47,6 +39,77 @@ import { CustomerService } from '../../services/customerService';
 import { Customer } from '../../types/customer';
 import { getCurrentLocale, setLocale, subscribeLocale } from '../../utils/i18nFormatter';
 import { useBarcodeScanner } from '../../hooks/useBarcodeScanner';
+
+// Lazy-load secondary modules & modals so initial POS load stays lightweight on both Mobile & PC
+const PharmaPulseKpiRow = lazy(() =>
+  import('./PharmaPulseKpiRow').then((m) => ({ default: m.PharmaPulseKpiRow }))
+);
+const SmartBarcodeModal = lazy(() =>
+  import('./SmartBarcodeModal').then((m) => ({ default: m.SmartBarcodeModal }))
+);
+const PriceHistoryModal = lazy(() =>
+  import('./PriceHistoryModal').then((m) => ({ default: m.PriceHistoryModal }))
+);
+const PharmacyCommandCenter = lazy(() =>
+  import('./PharmacyCommandCenter').then((m) => ({ default: m.PharmacyCommandCenter }))
+);
+const InventoryView = lazy(() =>
+  import('../inventory/InventoryView').then((m) => ({ default: m.InventoryView }))
+);
+const PrescriptionView = lazy(() =>
+  import('../prescriptions/PrescriptionView').then((m) => ({ default: m.PrescriptionView }))
+);
+const PurchaseOrdersView = lazy(() =>
+  import('../purchases/PurchaseOrdersView').then((m) => ({ default: m.PurchaseOrdersView }))
+);
+const AccountingAnalyticsView = lazy(() =>
+  import('../accounting/AccountingAnalyticsView').then((m) => ({ default: m.AccountingAnalyticsView }))
+);
+const DashboardView = lazy(() =>
+  import('../dashboard/DashboardView').then((m) => ({ default: m.DashboardView }))
+);
+const RoleManagementView = lazy(() =>
+  import('../rbac/RoleManagementView').then((m) => ({ default: m.RoleManagementView }))
+);
+const SalesReturnView = lazy(() =>
+  import('../returns/SalesReturnView').then((m) => ({ default: m.SalesReturnView }))
+);
+const CustomerManagementView = lazy(() =>
+  import('../customers/CustomerManagementView').then((m) => ({ default: m.CustomerManagementView }))
+);
+const StockAdjustmentAuditView = lazy(() =>
+  import('../inventory/StockAdjustmentAuditView').then((m) => ({ default: m.StockAdjustmentAuditView }))
+);
+const BatchExpiryView = lazy(() =>
+  import('../batches/BatchExpiryView').then((m) => ({ default: m.BatchExpiryView }))
+);
+const MultiBranchHub = lazy(() =>
+  import('../branches/MultiBranchHub').then((m) => ({ default: m.MultiBranchHub }))
+);
+const ExecutiveDashboardView = lazy(() =>
+  import('../executive/ExecutiveDashboardView').then((m) => ({ default: m.ExecutiveDashboardView }))
+);
+const InvoiceSalesCashLedgerView = lazy(() =>
+  import('../sales/InvoiceSalesCashLedgerView').then((m) => ({ default: m.InvoiceSalesCashLedgerView }))
+);
+const DailyCashbookExpensesView = lazy(() =>
+  import('../sales/DailyCashbookExpensesView').then((m) => ({ default: m.DailyCashbookExpensesView }))
+);
+const InventoryAnomalyModal = lazy(() =>
+  import('../inventory/InventoryAnomalyModal').then((m) => ({ default: m.InventoryAnomalyModal }))
+);
+const DatabaseControlView = lazy(() =>
+  import('../admin/DatabaseControlView').then((m) => ({ default: m.DatabaseControlView }))
+);
+
+const TabLoadingFallback: React.FC = () => (
+  <div className="p-8 rounded-2xl bg-white dark:bg-[#161b26] border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-center min-h-[260px]">
+    <div className="flex items-center gap-3 text-xs font-bold text-slate-500 dark:text-slate-400">
+      <div className="w-5 h-5 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
+      <span>Loading workspace module...</span>
+    </div>
+  </div>
+);
 
 interface Toast {
   id: string;
@@ -110,6 +173,7 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
   // Navigation
   const [activeTab, setActiveTab] = useState<PharmaNavTab>('pos');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Analytics Branch Filter Scope
   const [analyticsBranchId, setAnalyticsBranchId] = useState<string>('all');
@@ -807,10 +871,23 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
     }
   };
 
-  // Keyboard shortcut listener
+  // Stable global keyboard shortcut listener (avoids re-attaching on every cart/doctor tick)
+  const shortcutRef = useRef({
+    handleHoldOrder: () => {},
+    handleProcessDispense: () => {},
+    activeTab: 'pos' as PharmaNavTab,
+  });
+  shortcutRef.current = { handleHoldOrder, handleProcessDispense, activeTab };
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'F2') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (shortcutRef.current.activeTab !== 'pos') {
+          setActiveTab('pos');
+        }
+        setTimeout(() => searchInputRef.current?.focus(), 60);
+      } else if (e.key === 'F2') {
         e.preventDefault();
         searchInputRef.current?.focus();
       } else if (e.key === 'F3') {
@@ -818,10 +895,10 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
         setIsSmartBarcodeModalOpen(true);
       } else if (e.key === 'F8') {
         e.preventDefault();
-        handleHoldOrder();
+        shortcutRef.current.handleHoldOrder();
       } else if (e.key === 'F10') {
         e.preventDefault();
-        handleProcessDispense();
+        shortcutRef.current.handleProcessDispense();
       } else if (e.key === 'Escape') {
         setShowSearchDropdown(false);
         setIsF10ModalOpen(false);
@@ -830,6 +907,7 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
         setSubstituteTargetItem(null);
         setIsSmartBarcodeModalOpen(false);
         setIsPriceHistoryModalOpen(false);
+        setIsMobileMenuOpen(false);
       } else if (e.ctrlKey && e.key === 'p') {
         e.preventDefault();
         setIsThermalModalOpen(true);
@@ -838,7 +916,7 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [cart, selectedDoctor, heldCount]);
+  }, []);
 
   // Global Hardware Barcode Gun Wedge Listener (HID Scanner support)
   useBarcodeScanner({
@@ -913,15 +991,16 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
 
   const handleNavSelect = (tab: PharmaNavTab) => {
     setActiveTab(tab);
+    setIsMobileMenuOpen(false);
     if (onNavigateToTab) {
       onNavigateToTab(tab);
     }
   };
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex bg-[#F4F7FA] dark:bg-[#0c1017] text-slate-800 dark:text-slate-100 font-sans antialiased selection:bg-emerald-500 selection:text-white">
+    <div className="app-dvh w-full overflow-hidden flex bg-[#F4F7FA] dark:bg-[#0c1017] text-slate-800 dark:text-slate-100 font-sans antialiased selection:bg-emerald-500 selection:text-white">
       {/* Toast Notification Stack */}
-      <div className="fixed bottom-5 right-6 z-50 flex flex-col gap-2 pointer-events-none">
+      <div className="fixed bottom-20 lg:bottom-5 left-3 right-3 sm:left-auto sm:right-6 z-50 flex flex-col gap-2 pointer-events-none">
         {toasts.map((t) => (
           <div
             key={t.id}
@@ -933,13 +1012,13 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
                 : 'bg-slate-900 text-white dark:bg-slate-800'
             }`}
           >
-            {t.type === 'success' && <CheckCircle2 className="w-4 h-4" />}
-            {t.type === 'error' && <AlertTriangle className="w-4 h-4" />}
-            {t.type === 'info' && <Info className="w-4 h-4" />}
-            <span>{t.message}</span>
+            {t.type === 'success' && <CheckCircle2 className="w-4 h-4 shrink-0" />}
+            {t.type === 'error' && <AlertTriangle className="w-4 h-4 shrink-0" />}
+            {t.type === 'info' && <Info className="w-4 h-4 shrink-0" />}
+            <span className="flex-1">{t.message}</span>
             <button
               onClick={() => setToasts((prev) => prev.filter((toast) => toast.id !== t.id))}
-              className="ml-2 hover:opacity-75"
+              className="ml-2 hover:opacity-75 shrink-0"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -947,12 +1026,14 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
         ))}
       </div>
 
-      {/* Primary Sidebar */}
+      {/* Primary Sidebar (Desktop + Mobile Slide-Over Drawer) */}
       <PharmaPulseSidebar
         activeTab={activeTab}
         onSelectTab={handleNavSelect}
         isCollapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
+        isMobileOpen={isMobileMenuOpen}
+        onCloseMobile={() => setIsMobileMenuOpen(false)}
         onExpiringClick={() => setActiveTab('batches_expiry')}
         language={language}
       />
@@ -972,11 +1053,12 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
           }}
           onOpenSettings={() => setActiveTab('settings')}
           onOpenShortcuts={() =>
-            addToast('Hotkeys: F2 (Search), F3 (Smart Barcode), F8 (Hold), F10 (Dispense), Ctrl+P (Thermal Receipt)', 'info')
+            addToast('Hotkeys: Ctrl+K / F2 (Search), F3 (Smart Barcode), F8 (Hold), F10 (Dispense), Ctrl+P (Sales Memo)', 'info')
           }
           onHoldOrder={handleHoldOrder}
           onOpenBarcodeScanner={handleOpenSmartBarcode}
           onOpenInventoryAnomalies={() => setIsAnomalyModalOpen(true)}
+          onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
           anomalyCount={3}
           onSearchFocus={() => {
             if (activeTab !== 'pos') {
@@ -989,18 +1071,20 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
         />
 
         {/* Scrollable Content View */}
-        <main className="flex-1 overflow-y-auto px-4 md:px-6 py-5 flex flex-col gap-5 w-full">
+        <main className="flex-1 overflow-y-auto px-2.5 sm:px-4 md:px-6 py-3 sm:py-5 pb-28 lg:pb-6 flex flex-col gap-4 sm:gap-5 w-full">
           <TabErrorBoundary tabId={activeTab}>
-            <div key={activeTab} className="w-full flex flex-col gap-5">
+            <Suspense fallback={<TabLoadingFallback />}>
+            <div key={activeTab} className="w-full flex flex-col gap-4 sm:gap-5">
               {/* Main POS Interface */}
               {activeTab === 'pos' && (
             <>
-              {/* Central Layout: 8 cols Cart & Search + 4 cols Checkout & Billing */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* Central Layout: 8 cols Cart & Search + 4 cols Sticky Checkout & Billing */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
                 {/* Left 8 Cols: Omnibox Search, Hotkeys Ribbon & Active Cart */}
                 <div className="lg:col-span-8 flex flex-col gap-4">
                   <PharmaPulseCart
                     cart={cart}
+                    orderNumber={draftInvoiceNumber}
                     onUpdateQty={handleUpdateQty}
                     onSetQty={handleSetQty}
                     onSetDisc={handleSetDisc}
@@ -1025,8 +1109,8 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
                   />
                 </div>
 
-                {/* Right 4 Cols: Checkout & Billing, FEFO Queue & Velocity */}
-                <div className="lg:col-span-4 flex flex-col gap-4">
+                {/* Right 4 Cols: Sticky Checkout & Billing on PC, natural flow below Cart on Mobile */}
+                <div id="pos-checkout-section" className="lg:col-span-4 flex flex-col gap-4 lg:sticky lg:top-0">
                   <PharmaPulseCheckout
                     subtotal={subtotal}
                     discount={discount}
@@ -1331,8 +1415,92 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
             </div>
           )}
             </div>
+            </Suspense>
           </TabErrorBoundary>
         </main>
+
+        {/* Mobile Floating Quick-Checkout Strip (visible on < lg when POS cart has items) */}
+        {activeTab === 'pos' && cart.length > 0 && (
+          <div className="lg:hidden px-3 py-2 bg-slate-900 dark:bg-slate-950 text-white border-t border-slate-800 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex flex-col leading-tight">
+              <span className="text-[10px] text-slate-400 font-semibold">
+                {cart.length} item(s) • {cart.reduce((s, i) => s + i.qty, 0)} unit(s)
+              </span>
+              <span className="font-mono text-sm font-black text-emerald-400">
+                Net: ৳{grandTotal.toFixed(2)}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  document
+                    .getElementById('pos-checkout-section')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold border border-slate-700 transition cursor-pointer"
+              >
+                Checkout ↓
+              </button>
+              <button
+                type="button"
+                onClick={handleProcessDispense}
+                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-sm transition cursor-pointer"
+              >
+                Dispense
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Mobile Bottom Quick-Navigation Bar (< lg) */}
+        <nav
+          aria-label="Mobile quick navigation"
+          data-no-translate="true"
+          className="lg:hidden bg-white dark:bg-[#12161f] border-t border-slate-200 dark:border-slate-800 px-1 pt-1.5 pb-1.5 pb-safe grid grid-cols-5 gap-1 shrink-0 z-20"
+        >
+          {[
+            { id: 'pos' as PharmaNavTab, label: 'POS', icon: ShoppingCart, badge: cart.length },
+            { id: 'invoice_sales_ledger' as PharmaNavTab, label: 'Sales', icon: Receipt },
+            { id: 'cashbook_expenses' as PharmaNavTab, label: 'Cashbook', icon: Wallet },
+            { id: 'inventory' as PharmaNavTab, label: 'Stock', icon: Boxes },
+          ].map((nav) => {
+            const Icon = nav.icon;
+            const active = activeTab === nav.id;
+            return (
+              <button
+                key={nav.id}
+                type="button"
+                onClick={() => handleNavSelect(nav.id)}
+                className={`relative flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold transition cursor-pointer ${
+                  active
+                    ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                <Icon className="w-4 h-4 mb-0.5" />
+                <span>{nav.label}</span>
+                {nav.badge && nav.badge > 0 ? (
+                  <span className="absolute top-0.5 right-3 min-w-[16px] h-4 px-1 rounded-full bg-emerald-600 text-white text-[9px] font-black flex items-center justify-center">
+                    {nav.badge}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setIsMobileMenuOpen(true)}
+            className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold transition cursor-pointer ${
+              isMobileMenuOpen
+                ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            <Menu className="w-4 h-4 mb-0.5" />
+            <span>Menu</span>
+          </button>
+        </nav>
       </div>
 
       {/* F10 Dispatch Modal */}
@@ -1457,33 +1625,45 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
         }}
       />
 
-      {/* Feature ① Smart Barcode Modal */}
-      <SmartBarcodeModal
-        isOpen={isSmartBarcodeModalOpen}
-        onClose={() => setIsSmartBarcodeModalOpen(false)}
-        onAddToCart={handleAddFromSmartBarcode}
-        onOpenSubstituteForUnavailable={handleOpenSubstituteForDrug}
-        onOpenPriceHistory={handleOpenPriceHistory}
-      />
+      {/* Feature ① Smart Barcode Modal (Lazy) */}
+      {isSmartBarcodeModalOpen && (
+        <Suspense fallback={null}>
+          <SmartBarcodeModal
+            isOpen={isSmartBarcodeModalOpen}
+            onClose={() => setIsSmartBarcodeModalOpen(false)}
+            onAddToCart={handleAddFromSmartBarcode}
+            onOpenSubstituteForUnavailable={handleOpenSubstituteForDrug}
+            onOpenPriceHistory={handleOpenPriceHistory}
+          />
+        </Suspense>
+      )}
 
-      {/* Feature ③ Price History Modal */}
-      <PriceHistoryModal
-        isOpen={isPriceHistoryModalOpen}
-        onClose={() => setIsPriceHistoryModalOpen(false)}
-        initialMedicineName={priceHistoryTargetDrug}
-      />
+      {/* Feature ③ Price History Modal (Lazy) */}
+      {isPriceHistoryModalOpen && (
+        <Suspense fallback={null}>
+          <PriceHistoryModal
+            isOpen={isPriceHistoryModalOpen}
+            onClose={() => setIsPriceHistoryModalOpen(false)}
+            initialMedicineName={priceHistoryTargetDrug}
+          />
+        </Suspense>
+      )}
 
-      {/* Feature ④ AI Forecast Dynamic Inventory Anomaly Modal */}
-      <InventoryAnomalyModal
-        isOpen={isAnomalyModalOpen}
-        onClose={() => setIsAnomalyModalOpen(false)}
-        onToast={addToast}
-      />
+      {/* Feature ④ AI Forecast Dynamic Inventory Anomaly Modal (Lazy) */}
+      {isAnomalyModalOpen && (
+        <Suspense fallback={null}>
+          <InventoryAnomalyModal
+            isOpen={isAnomalyModalOpen}
+            onClose={() => setIsAnomalyModalOpen(false)}
+            onToast={addToast}
+          />
+        </Suspense>
+      )}
 
       {/* Recall Held Orders Modal (F8) */}
       {isHeldOrdersModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-modal-dvh">
             <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/50">
               <div className="flex items-center gap-2">
                 <Clock className="w-5 h-5 text-orange-500" />

@@ -345,8 +345,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
     <div className="space-y-4 w-full">
       
       {/* Advanced Inventory Master Navigation Bar */}
-      <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3 dark:bg-[#111827] dark:border-slate-800">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 w-full sm:w-auto">
+      <div className="bg-white p-2.5 sm:p-3 rounded-xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 dark:bg-[#111827] dark:border-slate-800">
+        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5 sm:pb-0 w-full sm:w-auto">
           <button
             onClick={() => setActiveModule('batch_fefo')}
             className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${

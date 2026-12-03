@@ -227,7 +227,7 @@ export const BatchExpiryView: React.FC<BatchExpiryViewProps> = ({ onDataChanged 
   };
 
   return (
-    <div className="p-4 md:p-6 bg-slate-100 min-h-[calc(100vh-85px)] space-y-4 dark:bg-slate-800">
+    <div className="p-2.5 sm:p-4 md:p-6 bg-slate-100 min-h-[calc(100vh-85px)] space-y-4 dark:bg-slate-800">
 
       {/* Title ribbon */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-xs dark:bg-[#111827] dark:border-slate-800">
@@ -350,7 +350,7 @@ export const BatchExpiryView: React.FC<BatchExpiryViewProps> = ({ onDataChanged 
             />
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
+          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none w-full sm:w-auto">
             {[
               { id: 'all', label: `All (${analyzedBatches.length})` },
               { id: 'expired', label: `Expired (${riskMetrics.expiredCount})`, alert: riskMetrics.expiredCount > 0 },

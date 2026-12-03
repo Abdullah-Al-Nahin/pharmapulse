@@ -108,12 +108,12 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
   return (
     <div
       data-no-translate="true"
-      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="add-medicine-modal-title"
     >
-      <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-2xl shadow-2xl max-w-xl w-full overflow-hidden border border-slate-200 dark:border-slate-800 flex flex-col max-h-[92vh]">
+      <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-t-2xl sm:rounded-2xl shadow-2xl max-w-xl w-full overflow-hidden border border-slate-200 dark:border-slate-800 flex flex-col max-h-modal-dvh">
         {/* Dark Navy Header */}
         <div className="bg-[#0f172a] dark:bg-slate-950 text-white px-5 py-3.5 flex items-center justify-between shrink-0">
           <div>

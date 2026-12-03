@@ -22,6 +22,7 @@ import {
   LogOut,
   Database,
   Receipt,
+  X,
 } from 'lucide-react';
 import { PharmaNavTab } from '../../types/pharmapulse';
 import { useAuth } from '../../context/AuthContext';
@@ -53,6 +54,8 @@ interface PharmaPulseSidebarProps {
   onSelectTab: (tab: PharmaNavTab) => void;
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
+  isMobileOpen?: boolean;
+  onCloseMobile?: () => void;
   onExpiringClick?: () => void;
   language?: 'EN' | 'BN';
 }
@@ -76,19 +79,35 @@ export const PharmaPulseSidebar: React.FC<PharmaPulseSidebarProps> = ({
   onSelectTab,
   isCollapsed = false,
   onToggleCollapse,
+  isMobileOpen = false,
+  onCloseMobile,
   onExpiringClick,
   language = 'EN',
 }) => {
   const { hasAnyPermission, isSuperAdmin, currentUser, logout } = useAuth();
   const isBn = language === 'BN';
 
-  const now = Date.now();
-  const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
-  const expiringLotsCount = PharmacyService.getBatches().filter((b) => {
-    if ((b.currentStock || 0) <= 0) return false;
-    const expTime = new Date(b.expiryDate).getTime();
-    return expTime > now && expTime <= now + thirtyDaysMs;
-  }).length;
+  const computeExpiringCount = () => {
+    const now = Date.now();
+    const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+    return PharmacyService.getBatches().filter((b) => {
+      if ((b.currentStock || 0) <= 0) return false;
+      const expTime = new Date(b.expiryDate).getTime();
+      return expTime > now && expTime <= now + thirtyDaysMs;
+    }).length;
+  };
+
+  const [expiringLotsCount, setExpiringLotsCount] = React.useState<number>(computeExpiringCount);
+  const [branchCount, setBranchCount] = React.useState<number>(() => BranchService.getBranches().length);
+
+  React.useEffect(() => {
+    const unsubPharm = PharmacyService.subscribe(() => setExpiringLotsCount(computeExpiringCount()));
+    const unsubBranch = BranchService.subscribe(() => setBranchCount(BranchService.getBranches().length));
+    return () => {
+      unsubPharm();
+      unsubBranch();
+    };
+  }, []);
 
   const isTabAllowed = (tabId: PharmaNavTab) => {
     // ONLY Super Admin can view or access Settings & Roles or Database Control
@@ -175,8 +194,8 @@ export const PharmaPulseSidebar: React.FC<PharmaPulseSidebarProps> = ({
           label: 'Multi-Branch (IBT)',
           labelBn: 'মাল্টি-ব্রাঞ্চ',
           icon: Building2,
-          badge: `${BranchService.getBranches().length} Br`,
-          badgeBn: `${BranchService.getBranches().length}টি শাখা`,
+          badge: `${branchCount} Br`,
+          badgeBn: `${branchCount}টি শাখা`,
           badgeColor: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800',
         },
         {
@@ -202,14 +221,8 @@ export const PharmaPulseSidebar: React.FC<PharmaPulseSidebarProps> = ({
     }
   ];
 
-  return (
-    <aside
-      id="pharmapulse-sidebar"
-      data-no-translate="true"
-      className={`shrink-0 h-screen bg-white dark:bg-[#12161f] border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between transition-all duration-300 shadow-xs select-none z-30 ${
-        isCollapsed ? 'w-20' : 'w-64'
-      }`}
-    >
+  const renderSidebarInner = (collapsedMode: boolean, mobileDrawer: boolean) => (
+    <>
       <div className="flex-1 flex flex-col min-h-0">
         {/* Brand Logo Header */}
         <div className="h-16 px-4 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 shrink-0">
@@ -218,7 +231,7 @@ export const PharmaPulseSidebar: React.FC<PharmaPulseSidebarProps> = ({
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white flex items-center justify-center p-1.5 shadow-sm shrink-0">
               <Plus className="w-5 h-5 stroke-[3]" />
             </div>
-            {!isCollapsed && (
+            {!collapsedMode && (
               <div className="flex flex-col leading-tight min-w-0">
                 <span className="font-black text-base tracking-tight text-slate-900 dark:text-white truncate">
                   {isBn ? 'ফার্মাপালস' : 'PharmaPulse'}
@@ -229,19 +242,31 @@ export const PharmaPulseSidebar: React.FC<PharmaPulseSidebarProps> = ({
               </div>
             )}
           </div>
-          <button
-            onClick={onToggleCollapse}
-            aria-label="Toggle sidebar"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-          >
-            <Menu className="w-4 h-4" />
-          </button>
+          {mobileDrawer ? (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="Close navigation menu"
+              className="p-2 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label="Toggle sidebar"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* Scrollable Navigation Area */}
         <div className="flex-1 overflow-y-auto py-3 px-3 flex flex-col gap-4 scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-800">
           {/* Active Branch Pill */}
-          {!isCollapsed && (
+          {!collapsedMode && (
             <div className="px-1">
               <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-300">
                 <div className="flex items-center gap-2 min-w-0">
@@ -272,7 +297,7 @@ export const PharmaPulseSidebar: React.FC<PharmaPulseSidebarProps> = ({
 
               return (
                 <div key={gIdx} className="flex flex-col gap-1">
-                  {!isCollapsed && (
+                  {!collapsedMode && (
                     <div className="px-2 pb-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center justify-between">
                       <span>{isBn ? group.titleBn : group.title}</span>
                     </div>
@@ -289,9 +314,13 @@ export const PharmaPulseSidebar: React.FC<PharmaPulseSidebarProps> = ({
                       return (
                         <button
                           key={item.id}
-                          id={`sidebar-nav-${item.id}`}
-                          onClick={() => onSelectTab(item.id)}
+                          id={mobileDrawer ? `mobile-nav-${item.id}` : `sidebar-nav-${item.id}`}
+                          onClick={() => {
+                            onSelectTab(item.id);
+                            if (mobileDrawer) onCloseMobile?.();
+                          }}
                           onKeyDown={(e) => {
+                            if (mobileDrawer) return;
                             if (e.key === 'ArrowDown') {
                               e.preventDefault();
                               if (currentTabIdx < allVisibleTabIds.length - 1) {
@@ -316,14 +345,14 @@ export const PharmaPulseSidebar: React.FC<PharmaPulseSidebarProps> = ({
                             }
                           }}
                           title={displayLabel}
-                          className={`flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+                          className={`flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
                             isActive
                               ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-700/20'
                               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-slate-800/60'
-                          } ${isCollapsed ? 'justify-center px-2 py-2.5' : ''}`}
+                          } ${collapsedMode ? 'justify-center px-2 py-2.5' : ''}`}
                         >
                           <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-500 dark:text-slate-400'}`} />
-                          {!isCollapsed && (
+                          {!collapsedMode && (
                             <>
                               <span className="truncate flex-1 text-left">{displayLabel}</span>
                               {displayBadge && (
@@ -346,11 +375,14 @@ export const PharmaPulseSidebar: React.FC<PharmaPulseSidebarProps> = ({
       </div>
 
       {/* Bottom Expiring Alert & Cloud Status */}
-      <div className="p-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 shrink-0">
-        {!isCollapsed ? (
+      <div className="p-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 shrink-0 pb-safe">
+        {!collapsedMode ? (
           <div className="flex flex-col gap-2">
             <button
-              onClick={onExpiringClick}
+              onClick={() => {
+                onExpiringClick?.();
+                if (mobileDrawer) onCloseMobile?.();
+              }}
               className="w-full p-2 rounded-xl bg-white dark:bg-slate-800 border border-amber-200 dark:border-amber-900/60 shadow-2xs flex items-center justify-between hover:border-amber-400 transition cursor-pointer text-left"
             >
               <div className="flex items-center gap-2 min-w-0">
@@ -414,6 +446,39 @@ export const PharmaPulseSidebar: React.FC<PharmaPulseSidebarProps> = ({
           </div>
         )}
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      {/* Desktop Persistent Sidebar (lg+) */}
+      <aside
+        id="pharmapulse-sidebar"
+        data-no-translate="true"
+        className={`hidden lg:flex shrink-0 app-dvh bg-white dark:bg-[#12161f] border-r border-slate-200 dark:border-slate-800 flex-col justify-between transition-all duration-300 shadow-xs select-none z-30 ${
+          isCollapsed ? 'w-20' : 'w-64'
+        }`}
+      >
+        {renderSidebarInner(isCollapsed, false)}
+      </aside>
+
+      {/* Mobile / Tablet Slide-Over Navigation Drawer (< lg) */}
+      {isMobileOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 flex">
+          <div
+            onClick={onCloseMobile}
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+            aria-hidden="true"
+          />
+          <aside
+            id="pharmapulse-mobile-drawer"
+            data-no-translate="true"
+            className="relative z-10 w-72 max-w-[85vw] app-dvh bg-white dark:bg-[#12161f] border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between shadow-2xl select-none animate-fade-in"
+          >
+            {renderSidebarInner(false, true)}
+          </aside>
+        </div>
+      )}
+    </>
   );
 };
