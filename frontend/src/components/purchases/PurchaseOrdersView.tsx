@@ -597,7 +597,7 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
       setPaymentAmount(0);
       setPaymentRef('');
       setPaymentNotes('');
-      showToast('success', `Settlement payment of $${(paymentAmount != null ? Number(paymentAmount) : 0).toFixed(2)} recorded for ${showPaymentModal.name}.`);
+      showToast('success', `Settlement payment of ৳${(paymentAmount != null ? Number(paymentAmount) : 0).toFixed(2)} recorded for ${showPaymentModal.name}.`);
     } catch (err: any) {
       showToast('error', err.message || 'Payment recording failed.');
     }
@@ -854,7 +854,7 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
         <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs space-y-1 dark:bg-[#111827] dark:border-slate-800">
           <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider dark:text-slate-400">Total Accounts Payable</span>
           <div className="flex items-baseline justify-between">
-            <span className="text-xl font-black text-rose-600 dark:text-rose-400">${(kpiStats?.totalPayable != null ? Number(kpiStats.totalPayable) : 0).toFixed(2)}</span>
+            <span className="text-xl font-black text-rose-600 dark:text-rose-400">৳{(kpiStats?.totalPayable != null ? Number(kpiStats.totalPayable) : 0).toFixed(2)}</span>
             <span className="text-[10px] text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded font-bold dark:text-rose-300 dark:bg-rose-950/60">Vendor Liability</span>
           </div>
         </div>
@@ -922,8 +922,8 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
                   onClick={() => setStatusFilter(st)}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase transition-colors cursor-pointer whitespace-nowrap ${
                     statusFilter === st
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      ? 'bg-slate-900 text-white dark:bg-emerald-600'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
                   }`}
                 >
                   {st.replace('_', ' ')}
@@ -932,9 +932,95 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
             </div>
           </div>
 
-          {/* Orders Table */}
+          {/* Orders Table + Mobile Cards */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden dark:bg-[#111827] dark:border-slate-800">
-            <div className="overflow-x-auto">
+            {/* Mobile PO & GRN Cards (< 768px) */}
+            <div className="md:hidden divide-y divide-slate-200 dark:divide-slate-800">
+              {filteredPurchases.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-400">
+                  No purchase orders match your query.
+                </div>
+              ) : (
+                filteredPurchases.map((po) => {
+                  const isReceived = po.status === 'received';
+                  const isPartial = po.status === 'partially_received';
+                  return (
+                    <div key={`mob-${po.id}`} className="p-3.5 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-mono font-bold text-xs text-slate-900 dark:text-white truncate">
+                            {po.poNumber || po.id}
+                          </div>
+                          <div className="text-[11px] text-slate-500 font-mono dark:text-slate-400">
+                            Inv: {po.invoiceNumber} • {po.purchaseDate}
+                          </div>
+                          <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mt-0.5 truncate">
+                            {po.supplierName}
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="font-mono font-black text-sm text-slate-900 dark:text-white">
+                            ৳{(po.totalAmount != null ? Number(po.totalAmount) : 0).toFixed(2)}
+                          </div>
+                          {po.dueAmount != null && Number(po.dueAmount) > 0 && (
+                            <div className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                              Due: ৳{Number(po.dueAmount).toFixed(2)}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
+                            isReceived
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : isPartial
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-blue-100 text-blue-800'
+                          }`}>
+                            {po.status || 'received'}
+                          </span>
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
+                            po.paymentStatus === 'paid'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : po.paymentStatus === 'partial'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-rose-100 text-rose-800'
+                          }`}>
+                            {po.paymentStatus}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {!isReceived && (
+                            <button
+                              onClick={() => handleOpenGrnModal(po)}
+                              className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer"
+                            >
+                              <PackageCheck className="w-3.5 h-3.5" />
+                              <span>Receive GRN</span>
+                            </button>
+                          )}
+                          <button
+                            onClick={() => {
+                              const freshPurchases = PharmacyService.getPurchases();
+                              const freshPO = freshPurchases.find((p) => p.id === po.id) || po;
+                              setViewingPO(freshPO);
+                            }}
+                            className="p-1.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded cursor-pointer"
+                            title="View Purchase Inward Voucher"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase font-semibold text-[11px] dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300">
@@ -1016,13 +1102,13 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
                             </span>
                             {po.dueAmount != null && Number(po.dueAmount) > 0 && (
                               <div className="text-[10px] text-rose-600 font-semibold mt-0.5 dark:text-rose-400">
-                                Due: ${Number(po.dueAmount).toFixed(2)}
+                                Due: ৳{Number(po.dueAmount).toFixed(2)}
                               </div>
                             )}
                           </td>
 
                           <td className="py-3 px-4 text-right font-extrabold text-slate-900 dark:text-white">
-                            ${(po.totalAmount != null ? Number(po.totalAmount) : 0).toFixed(2)}
+                            ৳{(po.totalAmount != null ? Number(po.totalAmount) : 0).toFixed(2)}
                           </td>
 
                           <td className="py-3 px-4 text-center">
@@ -1233,10 +1319,10 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase font-semibold text-[10px] dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300">
                     <th className="py-2.5 px-3 w-64">Medicine & Generic</th>
                     <th className="py-2.5 px-3 w-28">Unit / Pack</th>
-                    <th className="py-2.5 px-3 w-24">Unit Cost ($)</th>
+                    <th className="py-2.5 px-3 w-24">Unit Cost (৳)</th>
                     <th className="py-2.5 px-3 w-20">Order Qty</th>
                     <th className="py-2.5 px-3 w-20 text-emerald-700 dark:text-emerald-300">Free Bonus</th>
-                    <th className="py-2.5 px-3 w-24">Exp. MRP ($)</th>
+                    <th className="py-2.5 px-3 w-24">Exp. MRP (৳)</th>
                     <th className="py-2.5 px-3 w-20">Disc %</th>
                     <th className="py-2.5 px-3 w-20">VAT %</th>
                     <th className="py-2.5 px-3 text-right w-28">Net Line Total</th>
@@ -1368,7 +1454,7 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
 
                         {/* Net Line Total */}
                         <td className="py-2 px-3 text-right font-mono font-extrabold text-slate-900 dark:text-white">
-                          ${(lineTotal != null ? Number(lineTotal) : 0).toFixed(2)}
+                          ৳{(lineTotal != null ? Number(lineTotal) : 0).toFixed(2)}
                         </td>
 
                         {/* Delete Action */}
@@ -1399,19 +1485,19 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
               <div className="w-full md:w-80 space-y-1.5 text-xs">
                 <div className="flex justify-between text-slate-600 dark:text-slate-300">
                   <span>Subtotal:</span>
-                  <span className="font-mono font-bold">${(poCalculations?.subtotal != null ? Number(poCalculations.subtotal) : 0).toFixed(2)}</span>
+                  <span className="font-mono font-bold">৳{(poCalculations?.subtotal != null ? Number(poCalculations.subtotal) : 0).toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-emerald-700 dark:text-emerald-300">
                   <span>Trade Discount:</span>
-                  <span className="font-mono font-bold">-${(poCalculations?.totalDiscount != null ? Number(poCalculations.totalDiscount) : 0).toFixed(2)}</span>
+                  <span className="font-mono font-bold">-৳{(poCalculations?.totalDiscount != null ? Number(poCalculations.totalDiscount) : 0).toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600 dark:text-slate-300">
                   <span>Applicable Tax / VAT:</span>
-                  <span className="font-mono font-bold">+${(poCalculations?.totalTax != null ? Number(poCalculations.totalTax) : 0).toFixed(2)}</span>
+                  <span className="font-mono font-bold">+৳{(poCalculations?.totalTax != null ? Number(poCalculations.totalTax) : 0).toFixed(2)}</span>
                 </div>
                 <div className="pt-2 border-t border-slate-300 flex justify-between text-sm font-black text-slate-900 dark:border-slate-700 dark:text-white">
                   <span>Net Payable Grand Total:</span>
-                  <span className="font-mono text-emerald-600 dark:text-emerald-400">${(poCalculations?.grandTotal != null ? Number(poCalculations.grandTotal) : 0).toFixed(2)}</span>
+                  <span className="font-mono text-emerald-600 dark:text-emerald-400">৳{(poCalculations?.grandTotal != null ? Number(poCalculations.grandTotal) : 0).toFixed(2)}</span>
                 </div>
               </div>
             </div>
@@ -1465,7 +1551,7 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
               <div className="text-right">
                 <span className="text-[11px] font-semibold text-slate-500 uppercase dark:text-slate-400">Current Balance Due</span>
                 <div className="text-xl font-black text-rose-600 font-mono dark:text-rose-400">
-                  ${(activeSupplierData?.balancePayable != null ? Number(activeSupplierData.balancePayable) : 0).toFixed(2)}
+                  ৳{(activeSupplierData?.balancePayable != null ? Number(activeSupplierData.balancePayable) : 0).toFixed(2)}
                 </div>
               </div>
 
@@ -1564,13 +1650,13 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
                           <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-white">{entry.reference}</td>
                           <td className="py-2.5 px-4 text-slate-600 font-sans dark:text-slate-300">{entry.description}</td>
                           <td className="py-2.5 px-4 text-right font-bold text-emerald-700 dark:text-emerald-300">
-                            {entry.debit != null && Number(entry.debit) > 0 ? `$${Number(entry.debit).toFixed(2)}` : '—'}
+                            {entry.debit != null && Number(entry.debit) > 0 ? `৳${Number(entry.debit).toFixed(2)}` : '—'}
                           </td>
                           <td className="py-2.5 px-4 text-right font-bold text-rose-700 dark:text-rose-300">
-                            {entry.credit != null && Number(entry.credit) > 0 ? `$${Number(entry.credit).toFixed(2)}` : '—'}
+                            {entry.credit != null && Number(entry.credit) > 0 ? `৳${Number(entry.credit).toFixed(2)}` : '—'}
                           </td>
                           <td className="py-2.5 px-4 text-right font-extrabold text-slate-900 dark:text-white">
-                            ${(entry.runningBalance != null ? Number(entry.runningBalance) : 0).toFixed(2)}
+                            ৳{(entry.runningBalance != null ? Number(entry.runningBalance) : 0).toFixed(2)}
                           </td>
                         </tr>
                       );
@@ -1949,7 +2035,7 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
               {/* Payment Settlement for GRN */}
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3 dark:bg-slate-900 dark:border-slate-800">
                 <div>
-                  <label className="font-bold text-slate-700 dark:text-slate-200">Immediate Disbursement ($)</label>
+                  <label className="font-bold text-slate-700 dark:text-slate-200">Immediate Disbursement (৳)</label>
                   <input
                     type="number"
                     step="0.01"
@@ -1979,7 +2065,7 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
                 <div className="flex flex-col justify-center bg-white p-3 rounded-lg border border-slate-200 text-right dark:bg-[#111827] dark:border-slate-800">
                   <span className="text-slate-500 font-medium dark:text-slate-400">Added to Supplier Liability:</span>
                   <span className="text-sm font-black text-rose-600 font-mono dark:text-rose-400">
-                    ${Math.max(0, grnModalPO.totalAmount - grnPaidAmount).toFixed(2)}
+                    ৳{Math.max(0, grnModalPO.totalAmount - grnPaidAmount).toFixed(2)}
                   </span>
                 </div>
               </div>
@@ -2028,12 +2114,12 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
               <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 flex justify-between items-center dark:bg-slate-900 dark:border-slate-800">
                 <span className="text-slate-600 font-medium dark:text-slate-300">Outstanding Balance:</span>
                 <span className="font-mono font-black text-rose-600 text-sm dark:text-rose-400">
-                  ${(showPaymentModal?.balancePayable != null ? Number(showPaymentModal.balancePayable) : 0).toFixed(2)}
+                  ৳{(showPaymentModal?.balancePayable != null ? Number(showPaymentModal.balancePayable) : 0).toFixed(2)}
                 </span>
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 dark:text-slate-200">Settlement Amount ($) *</label>
+                <label className="font-bold text-slate-700 dark:text-slate-200">Settlement Amount (৳) *</label>
                 <input
                   id="pay-amount-input"
                   type="number"
@@ -2136,7 +2222,7 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
                 <div>
                   <span className="text-slate-500 font-medium dark:text-slate-400">Paid vs Due:</span>
                   <p className="font-bold text-slate-800 font-mono dark:text-slate-100">
-                    ${((viewingPO.paidAmount || 0)).toFixed(2)} / ${((viewingPO.dueAmount || 0)).toFixed(2)}
+                    ৳{((viewingPO.paidAmount || 0)).toFixed(2)} / ৳{((viewingPO.dueAmount || 0)).toFixed(2)}
                   </p>
                 </div>
               </div>
@@ -2161,8 +2247,8 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
                         <td className="py-2 px-3 font-mono font-bold text-slate-700 dark:text-slate-200">{it.batchNumber}</td>
                         <td className="py-2 px-3 font-mono text-slate-600 dark:text-slate-300">{it.expiryDate}</td>
                         <td className="py-2 px-3 text-center font-bold text-slate-800 dark:text-slate-100">{it.quantity}</td>
-                        <td className="py-2 px-3 text-right font-mono">${(it.purchasePrice != null ? Number(it.purchasePrice) : 0).toFixed(2)}</td>
-                        <td className="py-2 px-3 text-right font-mono font-bold text-slate-900 dark:text-white">${(it.totalAmount != null ? Number(it.totalAmount) : 0).toFixed(2)}</td>
+                        <td className="py-2 px-3 text-right font-mono">৳{(it.purchasePrice != null ? Number(it.purchasePrice) : 0).toFixed(2)}</td>
+                        <td className="py-2 px-3 text-right font-mono font-bold text-slate-900 dark:text-white">৳{(it.totalAmount != null ? Number(it.totalAmount) : 0).toFixed(2)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -2172,7 +2258,7 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
               <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 flex justify-between items-center text-xs dark:bg-slate-900 dark:border-slate-800">
                 <span className="text-slate-600 font-semibold dark:text-slate-300">Grand Invoice Total:</span>
                 <span className="font-mono text-base font-black text-slate-900 dark:text-white">
-                  ${(viewingPO?.totalAmount != null ? Number(viewingPO.totalAmount) : 0).toFixed(2)}
+                  ৳{(viewingPO?.totalAmount != null ? Number(viewingPO.totalAmount) : 0).toFixed(2)}
                 </span>
               </div>
             </div>
@@ -2306,7 +2392,7 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
                 </div>
 
                 <div className="col-span-2">
-                  <label className="font-bold text-slate-700 dark:text-slate-200">Initial Opening Balance Due ($ / ৳)</label>
+                  <label className="font-bold text-slate-700 dark:text-slate-200">Initial Opening Balance Due (৳)</label>
                   <input
                     type="number"
                     step="0.01"

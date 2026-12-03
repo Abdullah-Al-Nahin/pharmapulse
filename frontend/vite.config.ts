@@ -22,10 +22,21 @@ export default defineConfig(() => {
       chunkSizeWarningLimit: 700,
       rollupOptions: {
         output: {
-          manualChunks: {
-            'vendor-react': ['react', 'react-dom'],
-            'vendor-charts': ['recharts'],
-            'vendor-icons': ['lucide-react'],
+          manualChunks(id) {
+            const norm = id.replace(/\\/g, '/');
+            if (norm.includes('/node_modules/recharts/') || norm.includes('/node_modules/d3-')) {
+              return 'vendor-charts';
+            }
+            if (norm.includes('/node_modules/lucide-react/')) {
+              return 'vendor-icons';
+            }
+            if (
+              norm.includes('/node_modules/react/') ||
+              norm.includes('/node_modules/react-dom/') ||
+              norm.includes('/node_modules/scheduler/')
+            ) {
+              return 'vendor-react';
+            }
           },
         },
       },

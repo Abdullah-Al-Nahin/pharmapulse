@@ -17,12 +17,16 @@ import {
   History,
   Tag,
   Glasses,
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { PharmaCartItem, AlternativeDrug } from '../../types/pharmapulse';
 import { PharmacyService } from '../../services/pharmacyService';
 import { useAuth } from '../../context/AuthContext';
 import { getCurrentLocale, subscribeLocale } from '../../utils/i18nFormatter';
 import { playScannerBeep } from '../../utils/scannerAudio';
+import { detectCartClinicalAlerts } from '../../utils/posClinicalAndShare';
 
 interface PharmaPulseCartProps {
   cart: PharmaCartItem[];
@@ -55,6 +59,9 @@ interface PharmaPulseCartProps {
   onOpenSmartBarcodeModal?: () => void;
   refreshTrigger?: number;
   orderNumber?: string;
+  isCompact?: boolean;
+  onSetSaleUnit?: (id: number, unit: 'Piece' | 'Strip' | 'Box', newQty: number) => void;
+  onMergeDuplicateGeneric?: (genericKey: string) => void;
 }
 
 export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
@@ -80,14 +87,47 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
   onOpenPriceHistoryModal,
   onOpenSmartBarcodeModal,
   refreshTrigger = 0,
-  orderNumber = 'LIVE POS'
+  orderNumber = 'LIVE POS',
+  isCompact = false,
+  onSetSaleUnit,
+  onMergeDuplicateGeneric,
 }) => {
   const { canViewProfits, canViewCosts } = useAuth();
   const [showProfitBreakdown, setShowProfitBreakdown] = useState<boolean>(true);
+  const [showGenericComp, setShowGenericComp] = useState<boolean>(true);
   const [locale, setLocaleState] = useState<'en' | 'bn'>(() => getCurrentLocale());
   React.useEffect(() => subscribeLocale((l) => setLocaleState(l)), []);
+  React.useEffect(() => {
+    setShowGenericComp(!isCompact);
+  }, [isCompact]);
   const isBn = locale === 'bn';
   const totalUnits = cart.reduce((sum, item) => sum + item.qty, 0);
+
+  const clinicalAlerts = useMemo(() => detectCartClinicalAlerts(cart), [cart]);
+  const duplicateItemIds = useMemo(() => {
+    const ids = new Set<number>();
+    clinicalAlerts.duplicateGenerics.forEach((d) => d.itemIds.forEach((id) => ids.add(id)));
+    return ids;
+  }, [clinicalAlerts]);
+
+  const selectUnitMode = (item: PharmaCartItem, nextUnit: 'Piece' | 'Strip' | 'Box') => {
+    const stripSize = Math.max(1, item.packSize || 10);
+    const boxSize = stripSize * 3;
+    const maxStock = item.stock && item.stock > 0 ? item.stock : 9999;
+    let targetQty = item.qty;
+    if (nextUnit === 'Strip') {
+      const snapped = Math.round(item.qty / stripSize) * stripSize;
+      targetQty = Math.min(maxStock, Math.max(stripSize, snapped || stripSize));
+    } else if (nextUnit === 'Box') {
+      const snapped = Math.round(item.qty / boxSize) * boxSize;
+      targetQty = Math.min(maxStock, Math.max(boxSize, snapped || boxSize));
+    }
+    if (onSetSaleUnit) {
+      onSetSaleUnit(item.id, nextUnit, targetQty);
+    } else {
+      onSetQty(item.id, targetQty);
+    }
+  };
 
   // Calculate cart profit economics
   const totalCartCost = cart.reduce((sum, item) => {
@@ -198,9 +238,9 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
     : inStockCatalog;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={`flex flex-col ${isCompact ? 'gap-2.5' : 'gap-4'}`}>
       {/* Keyboard Hotkeys Ribbon (scrollable single-strip on mobile, wrapped on desktop) */}
-      <div className="p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-[#161b26] border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
+      <div className={`${isCompact ? 'p-2' : 'p-2.5 sm:p-3'} rounded-2xl bg-white dark:bg-[#161b26] border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2`}>
         <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none sm:flex-wrap text-xs pb-0.5 sm:pb-0">
           <button
             onClick={() => searchInputRef.current?.focus()}
@@ -287,9 +327,9 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
       </div>
 
       {/* Omnibox Search Section with Dropdown & Fast Add Pills */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-[#161b26] border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col gap-3 relative">
+      <div className={`${isCompact ? 'p-2.5 gap-2' : 'p-4 gap-3'} rounded-2xl bg-white dark:bg-[#161b26] border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col relative`}>
         <div className="relative w-full">
-          <div className="flex items-center bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 transition-all focus-within:border-emerald-500 focus-within:bg-white dark:focus-within:bg-slate-800">
+          <div className={`flex items-center bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 ${isCompact ? 'px-3 py-1.5' : 'px-3.5 py-2.5'} transition-all focus-within:border-emerald-500 focus-within:bg-white dark:focus-within:bg-slate-800`}>
             <Barcode className="w-5 h-5 text-emerald-600 dark:text-emerald-400 mr-2.5 shrink-0" />
             <input
               ref={searchInputRef}
@@ -533,7 +573,7 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
       {/* Active Prescription Cart Table */}
       <div className="rounded-2xl bg-white dark:bg-[#161b26] border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden flex flex-col">
         {/* Table Header Bar */}
-        <div className="px-4 py-3 bg-slate-50/70 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div className={`${isCompact ? 'px-3.5 py-2' : 'px-4 py-3'} bg-slate-50/70 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2`}>
           <div className="flex items-center gap-2">
             <ShoppingCart className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             <span className="font-bold text-xs text-slate-800 dark:text-white">
@@ -573,6 +613,54 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
           </div>
         </div>
 
+        {/* Clinical Safety Banner: Duplicate Generic Molecules & Drug Interactions */}
+        {(clinicalAlerts.duplicateGenerics.length > 0 || clinicalAlerts.interactions.length > 0) && (
+          <div className="px-3 sm:px-4 py-2 bg-amber-50/80 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-900/60 flex flex-col gap-1.5">
+            {clinicalAlerts.duplicateGenerics.map((dup) => (
+              <div key={dup.generic} className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center gap-1.5 text-amber-900 dark:text-amber-200 min-w-0">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                  <span className="truncate">
+                    <strong>Duplicate Generic:</strong> {dup.displayGeneric} ({dup.itemNames.join(' + ')})
+                  </span>
+                </div>
+                {onMergeDuplicateGeneric && (
+                  <button
+                    type="button"
+                    onClick={() => onMergeDuplicateGeneric(dup.generic)}
+                    className="px-2 py-0.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10px] shrink-0 cursor-pointer transition shadow-2xs"
+                  >
+                    Merge &amp; Keep First
+                  </button>
+                )}
+              </div>
+            ))}
+            {clinicalAlerts.interactions.map((inter) => (
+              <div
+                key={inter.id}
+                className={`flex flex-wrap items-center gap-1.5 text-[11px] ${
+                  inter.severity === 'high'
+                    ? 'text-rose-800 dark:text-rose-200'
+                    : 'text-amber-900 dark:text-amber-200'
+                }`}
+              >
+                <span
+                  className={`px-1.5 py-0.2 rounded text-[9px] font-black uppercase ${
+                    inter.severity === 'high'
+                      ? 'bg-rose-600 text-white'
+                      : 'bg-amber-500 text-white'
+                  }`}
+                >
+                  {inter.severity === 'high' ? 'HIGH RISK' : 'CAUTION'}
+                </span>
+                <span className="font-bold">{inter.title}:</span>
+                <span>{inter.detail}</span>
+                <span className="text-[10px] opacity-80">({inter.involvedNames.join(', ')})</span>
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* Mobile Touch-Optimized Cart Cards (< 768px) */}
         <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800/70">
           {cart.length === 0 ? (
@@ -582,6 +670,12 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
           ) : (
             cart.map((item) => {
               const lineTotal = item.price * item.qty * (1 - item.disc / 100);
+              const stripSize = Math.max(1, item.packSize || 10);
+              const boxSize = stripSize * 3;
+              const activeUnit = item.saleUnit || 'Piece';
+              const unitStep = activeUnit === 'Box' ? boxSize : activeUnit === 'Strip' ? stripSize : 1;
+              const showUnitSelector = !item.isOphthalmic && stripSize > 1;
+              const isDupGeneric = duplicateItemIds.has(item.id);
               return (
                 <div
                   key={`mobile-${item.id}`}
@@ -595,6 +689,11 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                         <span className="font-bold text-sm text-slate-900 dark:text-white">
                           {item.name}
                         </span>
+                        {isDupGeneric && (
+                          <span className="px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800 font-bold text-[9px]">
+                            Duplicate Molecule
+                          </span>
+                        )}
                         {item.isRxRequired && (
                           <span className="px-1.5 py-0.2 rounded bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-bold text-[9px]">
                             Rx
@@ -627,6 +726,24 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                     <span className="font-mono font-semibold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                       Exp: {item.exp}
                     </span>
+                    {showUnitSelector && (
+                      <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-md p-0.5 border border-slate-200 dark:border-slate-700">
+                        {(['Piece', 'Strip', 'Box'] as const).map((u) => (
+                          <button
+                            key={u}
+                            type="button"
+                            onClick={() => selectUnitMode(item, u)}
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-bold cursor-pointer transition ${
+                              activeUnit === u
+                                ? 'bg-emerald-600 text-white'
+                                : 'text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            {u === 'Piece' ? 'Pc' : u}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <span className="ml-auto font-mono font-bold text-slate-700 dark:text-slate-200">
                       Rate: ৳{(item.price || 0).toFixed(2)}
                     </span>
@@ -636,7 +753,7 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                     <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-1">
                       <button
                         type="button"
-                        onClick={() => onUpdateQty(item.id, -1)}
+                        onClick={() => onUpdateQty(item.id, -unitStep)}
                         className="w-8 h-8 rounded-lg bg-white dark:bg-slate-700 text-slate-800 dark:text-white font-black text-sm shadow-2xs flex items-center justify-center"
                       >
                         -
@@ -653,7 +770,7 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                       />
                       <button
                         type="button"
-                        onClick={() => onUpdateQty(item.id, 1)}
+                        onClick={() => onUpdateQty(item.id, unitStep)}
                         className="w-8 h-8 rounded-lg bg-white dark:bg-slate-700 text-slate-800 dark:text-white font-black text-sm shadow-2xs flex items-center justify-center"
                       >
                         +
@@ -710,6 +827,13 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
               {cart.map((item, idx) => {
                 const lineTotal = item.price * item.qty * (1 - item.disc / 100);
+                const stripSize = Math.max(1, item.packSize || 10);
+                const boxSize = stripSize * 3;
+                const activeUnit = item.saleUnit || 'Piece';
+                const unitStep = activeUnit === 'Box' ? boxSize : activeUnit === 'Strip' ? stripSize : 1;
+                const showUnitSelector = !item.isOphthalmic && stripSize > 1;
+                const isDupGeneric = duplicateItemIds.has(item.id);
+                const rowPadY = isCompact ? 'py-1.5' : 'py-3';
 
                 // Feature ④ Profit by Medicine calculation
                 const pPrice = item.purchasePrice ?? (
@@ -734,12 +858,17 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                         : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/40'
                     }`}
                   >
-                    <td className="py-3 px-4">
+                    <td className={`${rowPadY} px-4`}>
                       <div className="flex flex-col gap-0.5">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-bold text-slate-900 dark:text-white">
                             {item.name}
                           </span>
+                          {isDupGeneric && (
+                            <span className="px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800 font-bold text-[9px]">
+                              Duplicate Molecule
+                            </span>
+                          )}
                           {item.isUrgent && (
                             <span className="px-1.5 py-0.2 rounded bg-orange-500 text-white font-bold text-[9px] uppercase tracking-wider shadow-2xs">
                               FEFO Priority
@@ -819,7 +948,7 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                         )}
                       </div>
                     </td>
-                    <td className="py-3 px-2.5">
+                    <td className={`${rowPadY} px-2.5`}>
                       <span
                         className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded ${
                           item.isUrgent
@@ -830,7 +959,7 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                         {item.batch}
                       </span>
                     </td>
-                    <td className="py-3 px-2.5">
+                    <td className={`${rowPadY} px-2.5`}>
                       <span
                         className={`px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 w-fit ${
                           item.isUrgent
@@ -842,7 +971,7 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                         <span>{item.exp}</span>
                       </span>
                     </td>
-                    <td className="py-3 px-2.5 text-right font-mono text-slate-600 dark:text-slate-300 font-medium">
+                    <td className={`${rowPadY} px-2.5 text-right font-mono text-slate-600 dark:text-slate-300 font-medium`}>
                       {item.isNegotiable ? (
                         <div className="flex flex-col items-end gap-0.5">
                           <div className="flex items-center gap-1 justify-end">
@@ -868,58 +997,85 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                         <span>{(item.price || 0).toFixed(2)}</span>
                       )}
                     </td>
-                    <td className="py-3 px-2.5">
-                      <div className="flex items-center justify-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-0.5 w-24 mx-auto">
-                        <button
-                          onClick={() => onUpdateQty(item.id, -1)}
-                          className="w-5 h-5 rounded bg-white dark:bg-slate-700 hover:bg-emerald-600 hover:text-white flex items-center justify-center text-slate-700 dark:text-slate-200 font-bold text-xs shadow-2xs"
-                        >
-                          -
-                        </button>
-                        <input
-                          id={`cart-qty-${idx}`}
-                          type="text"
-                          value={item.qty}
-                          onChange={(e) => {
-                            const val = parseInt(e.target.value, 10);
-                            onSetQty(item.id, isNaN(val) ? 1 : val);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'ArrowUp') {
-                              e.preventDefault();
-                              if (idx > 0) {
-                                document.getElementById(`cart-qty-${idx - 1}`)?.focus();
-                              } else {
-                                searchInputRef.current?.focus();
+                    <td className={`${rowPadY} px-2.5`}>
+                      <div className="flex flex-col items-center gap-1">
+                        <div className="flex items-center justify-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-0.5 w-24 mx-auto">
+                          <button
+                            onClick={() => onUpdateQty(item.id, -unitStep)}
+                            className="w-5 h-5 rounded bg-white dark:bg-slate-700 hover:bg-emerald-600 hover:text-white flex items-center justify-center text-slate-700 dark:text-slate-200 font-bold text-xs shadow-2xs"
+                          >
+                            -
+                          </button>
+                          <input
+                            id={`cart-qty-${idx}`}
+                            type="text"
+                            value={item.qty}
+                            onChange={(e) => {
+                              const val = parseInt(e.target.value, 10);
+                              onSetQty(item.id, isNaN(val) ? 1 : val);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'ArrowUp') {
+                                e.preventDefault();
+                                if (idx > 0) {
+                                  document.getElementById(`cart-qty-${idx - 1}`)?.focus();
+                                } else {
+                                  searchInputRef.current?.focus();
+                                }
+                              } else if (e.key === 'ArrowDown') {
+                                e.preventDefault();
+                                if (idx < cart.length - 1) {
+                                  document.getElementById(`cart-qty-${idx + 1}`)?.focus();
+                                } else {
+                                  const alt = document.getElementById('alt-drug-0');
+                                  if (alt) alt.focus();
+                                  else document.getElementById('customer-phone-input')?.focus();
+                                }
+                              } else if (e.key === 'ArrowRight' && (e.currentTarget.selectionStart === e.currentTarget.value.length || !e.currentTarget.value)) {
+                                e.preventDefault();
+                                document.getElementById(`cart-disc-${idx}`)?.focus();
+                              } else if (e.key === 'Enter') {
+                                e.preventDefault();
+                                document.getElementById(`cart-disc-${idx}`)?.focus();
                               }
-                            } else if (e.key === 'ArrowDown') {
-                              e.preventDefault();
-                              if (idx < cart.length - 1) {
-                                document.getElementById(`cart-qty-${idx + 1}`)?.focus();
-                              } else {
-                                const alt = document.getElementById('alt-drug-0');
-                                if (alt) alt.focus();
-                                else document.getElementById('customer-phone-input')?.focus();
-                              }
-                            } else if (e.key === 'ArrowRight' && (e.currentTarget.selectionStart === e.currentTarget.value.length || !e.currentTarget.value)) {
-                              e.preventDefault();
-                              document.getElementById(`cart-disc-${idx}`)?.focus();
-                            } else if (e.key === 'Enter') {
-                              e.preventDefault();
-                              document.getElementById(`cart-disc-${idx}`)?.focus();
-                            }
-                          }}
-                          className="w-8 bg-transparent text-center font-mono text-xs font-bold text-slate-900 dark:text-white outline-none border border-transparent focus:border-emerald-500 focus:bg-emerald-50/30 dark:focus:bg-emerald-950/30 rounded p-0"
-                        />
-                        <button
-                          onClick={() => onUpdateQty(item.id, 1)}
-                          className="w-5 h-5 rounded bg-white dark:bg-slate-700 hover:bg-emerald-600 hover:text-white flex items-center justify-center text-slate-700 dark:text-slate-200 font-bold text-xs shadow-2xs"
-                        >
-                          +
-                        </button>
+                            }}
+                            className="w-8 bg-transparent text-center font-mono text-xs font-bold text-slate-900 dark:text-white outline-none border border-transparent focus:border-emerald-500 focus:bg-emerald-50/30 dark:focus:bg-emerald-950/30 rounded p-0"
+                          />
+                          <button
+                            onClick={() => onUpdateQty(item.id, unitStep)}
+                            className="w-5 h-5 rounded bg-white dark:bg-slate-700 hover:bg-emerald-600 hover:text-white flex items-center justify-center text-slate-700 dark:text-slate-200 font-bold text-xs shadow-2xs"
+                          >
+                            +
+                          </button>
+                        </div>
+                        {showUnitSelector && (
+                          <div className="flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800 rounded p-0.5 border border-slate-200 dark:border-slate-700">
+                            {(['Piece', 'Strip', 'Box'] as const).map((u) => (
+                              <button
+                                key={u}
+                                type="button"
+                                onClick={() => selectUnitMode(item, u)}
+                                title={
+                                  u === 'Box'
+                                    ? `Box (${boxSize} pcs)`
+                                    : u === 'Strip'
+                                    ? `Strip (${stripSize} pcs)`
+                                    : 'Loose Piece (1 pc)'
+                                }
+                                className={`px-1 py-0.2 rounded text-[9px] font-bold cursor-pointer transition ${
+                                  activeUnit === u
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                                }`}
+                              >
+                                {u === 'Piece' ? 'Pc' : u}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </td>
-                    <td className="py-3 px-2.5 text-right">
+                    <td className={`${rowPadY} px-2.5 text-right`}>
                       <input
                         id={`cart-disc-${idx}`}
                         type="number"
@@ -1051,20 +1207,30 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
       </div>
 
       {/* Generic Alternative & Price Comparison Card */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-[#161b26] border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col gap-3">
-        <div className="flex items-center justify-between">
+      <div className={`${isCompact ? 'p-3' : 'p-4'} rounded-2xl bg-white dark:bg-[#161b26] border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col gap-3`}>
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <ArrowLeftRight className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             <span className="font-bold text-xs text-slate-800 dark:text-white">
               Generic Alternative & Price Comparison
             </span>
           </div>
-          <span className="text-[11px] text-emerald-700 dark:text-emerald-300 font-bold bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
-            Active Molecule: {activeMoleculeLabel}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-emerald-700 dark:text-emerald-300 font-bold bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
+              Active Molecule: {activeMoleculeLabel}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowGenericComp((prev) => !prev)}
+              aria-label="Toggle generic comparison"
+              className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+            >
+              {showGenericComp ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+          </div>
         </div>
 
-        {alternativeDrugs.length === 0 ? (
+        {showGenericComp && (alternativeDrugs.length === 0 ? (
           <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-dashed border-slate-200 dark:border-slate-700 text-center text-xs text-slate-500 dark:text-slate-400">
             No in-stock generic alternatives available in inventory.
           </div>
@@ -1160,7 +1326,7 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
             );
           })}
         </div>
-        )}
+        ))}
       </div>
     </div>
   );

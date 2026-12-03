@@ -15,7 +15,8 @@ import {
   Check,
   Building2,
   Phone,
-  Calendar
+  Calendar,
+  MessageCircle,
 } from 'lucide-react';
 import {
   PharmaCartItem,
@@ -25,6 +26,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { PharmacyService } from '../../services/pharmacyService';
 import { BranchService } from '../../services/branchService';
+import { buildWhatsAppReceiptUrl } from '../../utils/posClinicalAndShare';
 
 // Pre-registered doctors database
 export const REGISTERED_DOCTORS: DoctorInfo[] = [
@@ -72,7 +74,7 @@ interface F10DispatchModalProps {
   orderNumber: string;
   totalAmount: number;
   customerPhone: string;
-  onConfirmDispatch: (method: 'print' | 'sms' | 'email' | 'both') => void;
+  onConfirmDispatch: (method: 'print' | 'whatsapp' | 'sms' | 'email' | 'both', phoneOverride?: string) => void;
 }
 
 export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
@@ -83,9 +85,13 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
   customerPhone,
   onConfirmDispatch,
 }) => {
-  const [selectedMethod, setSelectedMethod] = useState<'print' | 'sms' | 'email' | 'both'>('print');
+  const [selectedMethod, setSelectedMethod] = useState<'print' | 'whatsapp' | 'sms' | 'email' | 'both'>('print');
   const [phoneInput, setPhoneInput] = useState(customerPhone || '');
   const [emailInput, setEmailInput] = useState('');
+
+  useEffect(() => {
+    setPhoneInput(customerPhone || '');
+  }, [customerPhone, isOpen]);
 
   if (!isOpen) return null;
 
@@ -143,6 +149,22 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
             </button>
 
             <button
+              onClick={() => setSelectedMethod('whatsapp')}
+              className={`col-span-2 p-3 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${selectedMethod === 'whatsapp'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-900 dark:text-emerald-200'
+                  : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                }`}
+            >
+              <div className="flex items-center gap-2">
+                <MessageCircle className="w-4 h-4 text-[#16a34a]" />
+                <span className="font-bold text-xs">Send WhatsApp Memo</span>
+              </div>
+              <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold">
+                Instant Itemized Share
+              </span>
+            </button>
+
+            <button
               onClick={() => setSelectedMethod('sms')}
               className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${selectedMethod === 'sms'
                   ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-900 dark:text-emerald-200'
@@ -186,11 +208,14 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
           </div>
         </div>
 
-        {(selectedMethod === 'sms' || selectedMethod === 'both') && (
+        {(selectedMethod === 'whatsapp' || selectedMethod === 'sms' || selectedMethod === 'both') && (
           <div className="flex flex-col gap-1">
-            <label className="text-[10px] font-bold text-slate-500">Recipient Mobile Number</label>
+            <label className="text-[10px] font-bold text-slate-500">
+              {selectedMethod === 'whatsapp' ? 'WhatsApp Phone Number' : 'Recipient Mobile Number'}
+            </label>
             <input
               type="text"
+              placeholder="e.g. 01711-XXXXXX"
               value={phoneInput}
               onChange={(e) => setPhoneInput(e.target.value)}
               className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-800 dark:text-white outline-none focus:border-emerald-500"
@@ -219,7 +244,7 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
             Skip / Next Order (Esc)
           </button>
           <button
-            onClick={() => onConfirmDispatch(selectedMethod)}
+            onClick={() => onConfirmDispatch(selectedMethod, phoneInput)}
             className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-md shadow-emerald-700/20"
           >
             Confirm & Dispatch (Enter)
@@ -1181,13 +1206,40 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center gap-2 pt-1 shrink-0">
+        <div className="flex items-center gap-2 pt-1 shrink-0 flex-wrap sm:flex-nowrap">
           <button
             type="button"
             onClick={onClose}
             className="flex-1 py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold transition cursor-pointer"
           >
             Close
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const url = buildWhatsAppReceiptUrl({
+                phone: customerPhone,
+                orgName,
+                branchName: displayBranchName,
+                orderNumber,
+                dateTimeText: formattedDateTime,
+                customerName,
+                cart,
+                subtotal,
+                discount,
+                tax,
+                grandTotal,
+                paymentMethodLabel,
+                paidAmount: Math.max(0, grandTotal - dueAmount),
+                dueAmount,
+                trxRef: mfsOrCardRef,
+              });
+              window.open(url, '_blank', 'noopener,noreferrer');
+            }}
+            className="flex-1 py-2.5 px-3 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer"
+          >
+            <MessageCircle className="w-3.5 h-3.5" />
+            <span>WhatsApp</span>
           </button>
           <button
             type="button"

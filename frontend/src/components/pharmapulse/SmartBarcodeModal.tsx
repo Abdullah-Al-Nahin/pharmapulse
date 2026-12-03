@@ -17,11 +17,13 @@ import {
   TrendingUp,
   RotateCcw,
   Sparkles,
+  Camera,
 } from 'lucide-react';
 import { SmartBarcodeItem, PharmaCartItem } from '../../types/pharmapulse';
 import { PharmacyService } from '../../services/pharmacyService';
 import { useAuth } from '../../context/AuthContext';
 import { playScannerBeep } from '../../utils/scannerAudio';
+import { CameraBarcodeScanner } from '../common/CameraBarcodeScanner';
 
 interface SmartBarcodeModalProps {
   isOpen: boolean;
@@ -72,6 +74,7 @@ export const SmartBarcodeModal: React.FC<SmartBarcodeModalProps> = ({
     };
   });
   const [addQty, setAddQty] = useState(1);
+  const [showCamera, setShowCamera] = useState(false);
   const [scanStatus, setScanStatus] = useState<'idle' | 'found' | 'not_found'>(() =>
     inStockMedicines.length > 0 ? 'found' : 'idle'
   );
@@ -82,6 +85,8 @@ export const SmartBarcodeModal: React.FC<SmartBarcodeModalProps> = ({
       setTimeout(() => {
         inputRef.current?.focus();
       }, 100);
+    } else {
+      setShowCamera(false);
     }
   }, [isOpen]);
 
@@ -237,7 +242,32 @@ export const SmartBarcodeModal: React.FC<SmartBarcodeModalProps> = ({
                 <span>Identify</span>
               </button>
             </div>
+            <button
+              type="button"
+              onClick={() => setShowCamera((prev) => !prev)}
+              className={`px-3 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shrink-0 cursor-pointer border shadow-xs ${
+                showCamera
+                  ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-600'
+                  : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600'
+              }`}
+              title="Scan using phone or laptop camera"
+            >
+              <Camera className="w-4 h-4" />
+              <span className="hidden sm:inline">{showCamera ? 'Close Cam' : 'Camera'}</span>
+            </button>
           </div>
+
+          {showCamera && (
+            <CameraBarcodeScanner
+              isOpen={isOpen && showCamera}
+              onClose={() => setShowCamera(false)}
+              onDetected={(code) => {
+                setShowCamera(false);
+                setBarcodeInput(code);
+                handleScanOrSubmit(code);
+              }}
+            />
+          )}
 
           {/* Quick Real Barcode Scan Chips */}
           <div className="flex items-center gap-1.5 overflow-x-auto text-[11px] scrollbar-none">

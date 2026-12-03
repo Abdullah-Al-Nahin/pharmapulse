@@ -39,6 +39,8 @@ import { CustomerService } from '../../services/customerService';
 import { Customer } from '../../types/customer';
 import { getCurrentLocale, setLocale, subscribeLocale } from '../../utils/i18nFormatter';
 import { useBarcodeScanner } from '../../hooks/useBarcodeScanner';
+import { extractGenericKey, buildWhatsAppReceiptUrl } from '../../utils/posClinicalAndShare';
+import type { PaletteQuickAction } from '../common/CommandPaletteModal';
 
 // Lazy-load secondary modules & modals so initial POS load stays lightweight on both Mobile & PC
 const PharmaPulseKpiRow = lazy(() =>
@@ -100,6 +102,9 @@ const InventoryAnomalyModal = lazy(() =>
 );
 const DatabaseControlView = lazy(() =>
   import('../admin/DatabaseControlView').then((m) => ({ default: m.DatabaseControlView }))
+);
+const CommandPaletteModal = lazy(() =>
+  import('../common/CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal }))
 );
 
 const TabLoadingFallback: React.FC = () => (
@@ -222,7 +227,25 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
     return candidate;
   };
 
-  // Modals
+  // Modals & Power UI states
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [isMobileCheckoutOpen, setIsMobileCheckoutOpen] = useState(false);
+  const [isCompactPos, setIsCompactPos] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('pharmapulse_compact_pos') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const handleToggleCompactPos = () => {
+    setIsCompactPos((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('pharmapulse_compact_pos', next ? 'true' : 'false');
+      } catch {}
+      return next;
+    });
+  };
   const [isAnomalyModalOpen, setIsAnomalyModalOpen] = useState(false);
   const [isF10ModalOpen, setIsF10ModalOpen] = useState(false);
   const [isHeldOrdersModalOpen, setIsHeldOrdersModalOpen] = useState(false);
@@ -246,6 +269,7 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
     changeDue: number;
     cashPaid: number;
     mfsOrCardPaid: number;
+    mfsOrCardRef?: string;
     dueAmount: number;
     doctor: DoctorInfo | null;
     customerName: string;
@@ -268,7 +292,12 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
   const [specialDiscPercent, setSpecialDiscPercent] = useState<number>(5);
   const [isVatEnabled, setIsVatEnabled] = useState<boolean>(true);
   const [vatPercent, setVatPercent] = useState<number>(5);
-  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'mfs' | 'due_credit'>('cash');
+  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'mfs' | 'due_credit' | 'split'>('cash');
+  const [mfsProvider, setMfsProvider] = useState<'bKash' | 'Nagad' | 'Rocket'>('bKash');
+  const [mfsTrxId, setMfsTrxId] = useState<string>('');
+  const [splitCash, setSplitCash] = useState<number>(0);
+  const [splitMfs, setSplitMfs] = useState<number>(0);
+  const [splitCard, setSplitCard] = useState<number>(0);
   const [tenderedAmount, setTenderedAmount] = useState<number>(1000);
   const [heldCount, setHeldCount] = useState<number>(() => PharmacyService.getHeldSales().length);
 
@@ -404,6 +433,33 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
     );
   };
 
+  const handleSetSaleUnit = (id: number, unit: 'Piece' | 'Strip' | 'Box', newQty: number) => {
+    setCart((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        const maxStock = item.stock && item.stock > 0 ? item.stock : newQty;
+        const clampedQty = Math.max(1, Math.min(maxStock, newQty));
+        return { ...item, saleUnit: unit, qty: clampedQty };
+      })
+    );
+  };
+
+  const handleMergeDuplicateGeneric = (genericKey: string) => {
+    setCart((prev) => {
+      const matching = prev.filter((item) => extractGenericKey(item.sub, item.genericMolecule) === genericKey);
+      if (matching.length < 2) return prev;
+      const keep = matching[0];
+      const totalRequested = matching.reduce((sum, item) => sum + item.qty, 0);
+      const maxStock = keep.stock && keep.stock > 0 ? keep.stock : totalRequested;
+      const mergedQty = Math.min(maxStock, totalRequested);
+      const dropIds = new Set(matching.slice(1).map((m) => m.id));
+      return prev
+        .filter((item) => !dropIds.has(item.id))
+        .map((item) => (item.id === keep.id ? { ...item, qty: mergedQty } : item));
+    });
+    addToast('Merged duplicate molecule entries into the primary FEFO line', 'success');
+  };
+
   const handleFastAddItem = (
     name: string,
     price: number,
@@ -467,6 +523,7 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
           0,
         stock: availableStock,
         barcode: extra?.barcode,
+        packSize: extra?.packSize ?? matchedMed?.packSize ?? 10,
       };
       setCart((prev) => [...prev, newItem]);
       addToast(`Added ${name} to active cart`, 'success');
@@ -687,6 +744,15 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
       return;
     }
 
+    const splitPaid = Number(splitCash || 0) + Number(splitMfs || 0) + Number(splitCard || 0);
+    const splitRemainingDue = Math.max(0, Number((grandTotal - splitPaid).toFixed(2)));
+    if ((paymentMethod === 'due_credit' || (paymentMethod === 'split' && splitRemainingDue > 0.01)) && !selectedCustomer) {
+      addToast('Select or search a registered customer phone to record credit due balance', 'error');
+      return;
+    }
+
+    setIsMobileCheckoutOpen(false);
+
     // DGDA Guardrail: If any item requires a prescription and no doctor is chosen, show warning
     const rxRestrictedItems = cart.filter((i) => i.isRxRequired);
     if (rxRestrictedItems.length > 0 && !selectedDoctor) {
@@ -697,20 +763,34 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
     setIsF10ModalOpen(true);
   };
 
-  const handleConfirmF10Dispatch = async (method: string) => {
+  const handleConfirmF10Dispatch = async (method: string, phoneOverride?: string) => {
     setIsF10ModalOpen(false);
     const invoiceNumber = draftInvoiceNumber;
     const rawGrossSubtotal = Number(cart.reduce((sum, item) => sum + item.price * item.qty, 0).toFixed(2));
     const itemLevelDiscount = Number(Math.max(0, rawGrossSubtotal - subtotal).toFixed(2));
     const totalDiscount = Number((itemLevelDiscount + discount).toFixed(2));
+    const splitPaidSum = Number(splitCash || 0) + Number(splitMfs || 0) + Number(splitCard || 0);
+    const splitRemainingDue =
+      paymentMethod === 'split'
+        ? Math.max(0, Number((grandTotal - splitPaidSum).toFixed(2)))
+        : 0;
+    const splitChangeReturn =
+      paymentMethod === 'split'
+        ? Math.max(0, Number((splitPaidSum - grandTotal).toFixed(2)))
+        : 0;
+
     const resolvedCashTendered =
       paymentMethod === 'cash'
         ? tenderedAmount >= grandTotal
           ? tenderedAmount
           : grandTotal
+        : paymentMethod === 'split'
+        ? Number(splitCash || 0)
         : 0;
     const resolvedChangeGiven =
-      paymentMethod === 'cash' ? Number(Math.max(0, resolvedCashTendered - grandTotal).toFixed(2)) : 0;
+      paymentMethod === 'cash'
+        ? Number(Math.max(0, resolvedCashTendered - grandTotal).toFixed(2))
+        : splitChangeReturn;
     const resolvedTimestamp = new Date().toISOString();
     const resolvedPaymentMethod =
       paymentMethod === 'mfs'
@@ -719,9 +799,43 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
         ? 'card'
         : paymentMethod === 'due_credit'
         ? 'credit'
+        : paymentMethod === 'split'
+        ? 'split'
         : 'cash';
-    const resolvedPaymentStatus: 'paid' | 'due' =
-      paymentMethod === 'due_credit' ? 'due' : 'paid';
+
+    const cashPaidAmount =
+      paymentMethod === 'cash'
+        ? grandTotal
+        : paymentMethod === 'split'
+        ? Math.max(0, Number(splitCash || 0) - splitChangeReturn)
+        : 0;
+    const mfsOrCardPaidAmount =
+      paymentMethod === 'card' || paymentMethod === 'mfs'
+        ? grandTotal
+        : paymentMethod === 'split'
+        ? Number(splitMfs || 0) + Number(splitCard || 0)
+        : 0;
+    const duePaidAmount =
+      paymentMethod === 'due_credit'
+        ? grandTotal
+        : paymentMethod === 'split'
+        ? splitRemainingDue
+        : 0;
+
+    const resolvedPaymentStatus: 'paid' | 'partially_paid' | 'due' =
+      duePaidAmount >= grandTotal - 0.01 && grandTotal > 0
+        ? 'due'
+        : duePaidAmount > 0.01
+        ? 'partially_paid'
+        : 'paid';
+
+    const resolvedTrxRef =
+      paymentMethod === 'mfs' || (paymentMethod === 'split' && splitMfs > 0)
+        ? mfsTrxId.trim()
+          ? `${mfsProvider}: ${mfsTrxId.trim()}`
+          : mfsProvider
+        : undefined;
+
     const resolvedCashierName = currentUser?.name || 'Duty Pharmacist';
     const resolvedBranchId = currentUser?.branchId || 'HQ-MAIN';
     const resolvedBranchName = currentUser?.branchName || 'Main Branch';
@@ -741,12 +855,13 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
       paymentStatus: resolvedPaymentStatus,
       tenderedAmount: resolvedCashTendered,
       changeDue: resolvedChangeGiven,
-      cashPaid: paymentMethod === 'cash' ? grandTotal : 0,
-      mfsOrCardPaid: paymentMethod === 'card' || paymentMethod === 'mfs' ? grandTotal : 0,
-      dueAmount: paymentMethod === 'due_credit' ? grandTotal : 0,
+      cashPaid: cashPaidAmount,
+      mfsOrCardPaid: mfsOrCardPaidAmount,
+      mfsOrCardRef: resolvedTrxRef,
+      dueAmount: duePaidAmount,
       doctor: selectedDoctor,
       customerName: selectedCustomer?.name || 'Walk-In Customer',
-      customerPhone: selectedCustomer?.phone || '',
+      customerPhone: phoneOverride?.trim() || selectedCustomer?.phone || '',
       customerCode: selectedCustomer?.id,
       customerLoyaltyPoints: selectedCustomer?.loyaltyPoints,
       cashierName: resolvedCashierName,
@@ -770,7 +885,23 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
         cashTendered: resolvedCashTendered,
         changeGiven: resolvedChangeGiven,
         roundOff,
-        notes: `METHOD:${resolvedPaymentMethod}`,
+        notes: resolvedTrxRef ? `METHOD:${resolvedPaymentMethod} | ${resolvedTrxRef}` : `METHOD:${resolvedPaymentMethod}`,
+        splitDetails:
+          paymentMethod === 'split'
+            ? {
+                cashAmount: cashPaidAmount,
+                mobileAmount: Number(splitMfs || 0),
+                mobileProvider: splitMfs > 0 ? mfsProvider : undefined,
+                mobileTrxId: mfsTrxId.trim() || undefined,
+                cardAmount: Number(splitCard || 0),
+              }
+            : paymentMethod === 'mfs'
+            ? {
+                mobileAmount: grandTotal,
+                mobileProvider: mfsProvider,
+                mobileTrxId: mfsTrxId.trim() || undefined,
+              }
+            : undefined,
         items: cart.map(item => ({
           medicineId: item.medicineId || 'unknown-med',
           medicineName: item.name,
@@ -813,13 +944,13 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
           );
           setLoyaltyApplied(false);
         }
-        if (paymentMethod === 'due_credit') {
+        if (duePaidAmount > 0.01) {
           CustomerService.recordCreditSale({
             customerId: selectedCustomer.id,
             invoiceNumber,
             totalAmount: grandTotal,
-            amountPaidNow: 0,
-            dueAmount: grandTotal,
+            amountPaidNow: Math.max(0, Number((grandTotal - duePaidAmount).toFixed(2))),
+            dueAmount: duePaidAmount,
             collectedBy: currentUser?.name,
           });
         } else {
@@ -861,11 +992,41 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
 
     setLastCompletedMemo(memoSnapshot);
     setDraftInvoiceNumber(createNextInvoiceNumber());
+    setMfsTrxId('');
+    setSplitCash(0);
+    setSplitMfs(0);
+    setSplitCard(0);
     setCart([]);
 
     addToast(`Dispensed verified! Receipt dispatched via ${method.toUpperCase()}`, 'success');
 
-    if (method === 'print' || method === 'both') {
+    if (method === 'whatsapp') {
+      const waLabel =
+        resolvedPaymentMethod === 'split'
+          ? 'SPLIT SETTLEMENT'
+          : resolvedPaymentMethod === 'bkash_nagad'
+          ? `MFS (${mfsProvider})`
+          : resolvedPaymentMethod === 'credit'
+          ? 'CREDIT / DUE'
+          : resolvedPaymentMethod.toUpperCase();
+      const waUrl = buildWhatsAppReceiptUrl({
+        phone: memoSnapshot.customerPhone,
+        branchName: resolvedBranchName,
+        orderNumber: memoSnapshot.orderNumber,
+        dateTimeText: new Date(memoSnapshot.invoiceDate).toLocaleString('en-GB'),
+        customerName: memoSnapshot.customerName,
+        cart: memoSnapshot.cart,
+        subtotal: memoSnapshot.subtotal,
+        discount: memoSnapshot.discount,
+        tax: memoSnapshot.tax,
+        grandTotal: memoSnapshot.grandTotal,
+        paymentMethodLabel: waLabel,
+        paidAmount: Math.max(0, memoSnapshot.grandTotal - memoSnapshot.dueAmount),
+        dueAmount: memoSnapshot.dueAmount,
+        trxRef: memoSnapshot.mfsOrCardRef,
+      });
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+    } else if (method === 'print' || method === 'both') {
       setAutoPrintThermal(true);
       setIsThermalModalOpen(true);
     }
@@ -883,13 +1044,13 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+      } else if (e.key === 'F2') {
+        e.preventDefault();
         if (shortcutRef.current.activeTab !== 'pos') {
           setActiveTab('pos');
         }
         setTimeout(() => searchInputRef.current?.focus(), 60);
-      } else if (e.key === 'F2') {
-        e.preventDefault();
-        searchInputRef.current?.focus();
       } else if (e.key === 'F3') {
         e.preventDefault();
         setIsSmartBarcodeModalOpen(true);
@@ -900,6 +1061,8 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
         e.preventDefault();
         shortcutRef.current.handleProcessDispense();
       } else if (e.key === 'Escape') {
+        setIsCommandPaletteOpen(false);
+        setIsMobileCheckoutOpen(false);
         setShowSearchDropdown(false);
         setIsF10ModalOpen(false);
         setIsThermalModalOpen(false);
@@ -1059,14 +1222,18 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
           onOpenBarcodeScanner={handleOpenSmartBarcode}
           onOpenInventoryAnomalies={() => setIsAnomalyModalOpen(true)}
           onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
+          onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+          isCompactPos={isCompactPos}
+          onToggleCompactPos={handleToggleCompactPos}
           anomalyCount={3}
           onSearchFocus={() => {
             if (activeTab !== 'pos') {
-              setActiveTab('pos');
+              setIsCommandPaletteOpen(true);
+              return;
             }
             setTimeout(() => {
               searchInputRef.current?.focus();
-            }, 100);
+            }, 80);
           }}
         />
 
@@ -1106,11 +1273,14 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
                     onOpenPriceHistoryModal={handleOpenPriceHistory}
                     onOpenSmartBarcodeModal={handleOpenSmartBarcode}
                     refreshTrigger={refreshTrigger}
+                    isCompact={isCompactPos}
+                    onSetSaleUnit={handleSetSaleUnit}
+                    onMergeDuplicateGeneric={handleMergeDuplicateGeneric}
                   />
                 </div>
 
-                {/* Right 4 Cols: Sticky Checkout & Billing on PC, natural flow below Cart on Mobile */}
-                <div id="pos-checkout-section" className="lg:col-span-4 flex flex-col gap-4 lg:sticky lg:top-0">
+                {/* Right 4 Cols: Sticky Checkout & Billing on PC (Desktop only — Mobile opens Slide-Up Sheet) */}
+                <div id="pos-checkout-section" className="hidden lg:flex lg:col-span-4 flex-col gap-4 lg:sticky lg:top-0">
                   <PharmaPulseCheckout
                     subtotal={subtotal}
                     discount={discount}
@@ -1158,9 +1328,26 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
                     paymentMethod={paymentMethod}
                     onSelectPaymentMethod={(m) => {
                       setPaymentMethod(m);
+                      if (m === 'split') {
+                        const half = Math.round(grandTotal / 2);
+                        setSplitCash(half);
+                        setSplitMfs(Math.max(0, grandTotal - half));
+                        setSplitCard(0);
+                      }
                       if (m === 'card') addToast('Card POS terminal ready', 'info');
                       if (m === 'mfs') addToast('bKash/Nagad merchant QR active', 'info');
                     }}
+                    isCompact={isCompactPos}
+                    mfsProvider={mfsProvider}
+                    onChangeMfsProvider={setMfsProvider}
+                    mfsTrxId={mfsTrxId}
+                    onChangeMfsTrxId={setMfsTrxId}
+                    splitCash={splitCash}
+                    onChangeSplitCash={setSplitCash}
+                    splitMfs={splitMfs}
+                    onChangeSplitMfs={setSplitMfs}
+                    splitCard={splitCard}
+                    onChangeSplitCard={setSplitCard}
                     tenderedAmount={tenderedAmount}
                     onChangeTendered={setTenderedAmount}
                     changeDue={changeDue}
@@ -1433,14 +1620,10 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() =>
-                  document
-                    .getElementById('pos-checkout-section')
-                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                }
+                onClick={() => setIsMobileCheckoutOpen(true)}
                 className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold border border-slate-700 transition cursor-pointer"
               >
-                Checkout ↓
+                Checkout ▲
               </button>
               <button
                 type="button"
@@ -1538,6 +1721,7 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
               changeDue: lastCompletedMemo.changeDue,
               cashPaid: lastCompletedMemo.cashPaid,
               mfsOrCardPaid: lastCompletedMemo.mfsOrCardPaid,
+              mfsOrCardRef: lastCompletedMemo.mfsOrCardRef,
               dueAmount: lastCompletedMemo.dueAmount,
               doctor: lastCompletedMemo.doctor,
               customerName: lastCompletedMemo.customerName,
@@ -1549,34 +1733,49 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
               branchId: lastCompletedMemo.branchId,
               branchName: lastCompletedMemo.branchName,
             }
-          : {
-              cart,
-              subtotal: liveGrossSubtotal,
-              discount: liveTotalDisc,
-              discountPercent: specialDiscPercent,
-              tax,
-              vatPercent: isVatEnabled ? vatPercent : 0,
-              roundOff,
-              grandTotal,
-              orderNumber: draftInvoiceNumber,
-              invoiceDate: new Date().toISOString(),
-              paymentMethod,
-              paymentStatus: 'draft' as const,
-              tenderedAmount: paymentMethod === 'cash' ? tenderedAmount : 0,
-              changeDue,
-              cashPaid: paymentMethod === 'cash' ? grandTotal : 0,
-              mfsOrCardPaid: paymentMethod === 'card' || paymentMethod === 'mfs' ? grandTotal : 0,
-              dueAmount: paymentMethod === 'due_credit' ? grandTotal : 0,
-              doctor: selectedDoctor,
-              customerName: selectedCustomer?.name || 'Walk-In Customer',
-              customerPhone: selectedCustomer?.phone || '',
-              customerCode: selectedCustomer?.id,
-              customerLoyaltyPoints: selectedCustomer?.loyaltyPoints,
-              cashierName: currentUser?.name || 'Duty Pharmacist',
-              cashierRole: currentUser?.roleName || 'Pharmacist',
-              branchId: currentUser?.branchId || 'HQ-MAIN',
-              branchName: currentUser?.branchName || 'Main Branch',
-            };
+          : (() => {
+              const splitPaidPreview = Number(splitCash || 0) + Number(splitMfs || 0) + Number(splitCard || 0);
+              const splitDuePreview = paymentMethod === 'split' ? Math.max(0, Number((grandTotal - splitPaidPreview).toFixed(2))) : 0;
+              return {
+                cart,
+                subtotal: liveGrossSubtotal,
+                discount: liveTotalDisc,
+                discountPercent: specialDiscPercent,
+                tax,
+                vatPercent: isVatEnabled ? vatPercent : 0,
+                roundOff,
+                grandTotal,
+                orderNumber: draftInvoiceNumber,
+                invoiceDate: new Date().toISOString(),
+                paymentMethod,
+                paymentStatus: 'draft' as const,
+                tenderedAmount: paymentMethod === 'cash' ? tenderedAmount : paymentMethod === 'split' ? splitCash : 0,
+                changeDue: paymentMethod === 'split' ? Math.max(0, splitPaidPreview - grandTotal) : changeDue,
+                cashPaid: paymentMethod === 'cash' ? grandTotal : paymentMethod === 'split' ? splitCash : 0,
+                mfsOrCardPaid:
+                  paymentMethod === 'card' || paymentMethod === 'mfs'
+                    ? grandTotal
+                    : paymentMethod === 'split'
+                    ? splitMfs + splitCard
+                    : 0,
+                mfsOrCardRef:
+                  paymentMethod === 'mfs' || (paymentMethod === 'split' && splitMfs > 0)
+                    ? mfsTrxId.trim()
+                      ? `${mfsProvider}: ${mfsTrxId.trim()}`
+                      : mfsProvider
+                    : undefined,
+                dueAmount: paymentMethod === 'due_credit' ? grandTotal : splitDuePreview,
+                doctor: selectedDoctor,
+                customerName: selectedCustomer?.name || 'Walk-In Customer',
+                customerPhone: selectedCustomer?.phone || '',
+                customerCode: selectedCustomer?.id,
+                customerLoyaltyPoints: selectedCustomer?.loyaltyPoints,
+                cashierName: currentUser?.name || 'Duty Pharmacist',
+                cashierRole: currentUser?.roleName || 'Pharmacist',
+                branchId: currentUser?.branchId || 'HQ-MAIN',
+                branchName: currentUser?.branchName || 'Main Branch',
+              };
+            })();
 
         return (
           <ThermalReceiptModal
@@ -1761,6 +1960,153 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Mobile Slide-Up Checkout Drawer (< lg) */}
+      {isMobileCheckoutOpen && activeTab === 'pos' && (
+        <div
+          onClick={() => setIsMobileCheckoutOpen(false)}
+          className="lg:hidden fixed inset-0 z-40 flex items-end bg-slate-950/65 backdrop-blur-xs animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full bg-white dark:bg-[#12161f] rounded-t-2xl border-t border-slate-200 dark:border-slate-800 shadow-2xl max-h-modal-dvh flex flex-col overflow-hidden"
+          >
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-900 shrink-0">
+              <div>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                  Checkout &amp; Billing
+                </h3>
+                <p className="text-[11px] font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                  Net Payable: ৳{grandTotal.toFixed(2)} • {cart.length} line(s)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMobileCheckoutOpen(false)}
+                aria-label="Close mobile checkout drawer"
+                className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="overflow-y-auto flex-1 p-3 pb-safe">
+              <PharmaPulseCheckout
+                subtotal={subtotal}
+                discount={discount}
+                tax={tax}
+                roundOff={roundOff}
+                grandTotal={grandTotal}
+                loyaltyApplied={loyaltyApplied}
+                onToggleLoyalty={() => setLoyaltyApplied(!loyaltyApplied)}
+                specialDiscPercent={specialDiscPercent}
+                onChangeSpecialDiscPercent={(pct) =>
+                  setSpecialDiscPercent(Math.max(0, Math.min(maxAllowedDisc, pct)))
+                }
+                isVatEnabled={isVatEnabled}
+                onToggleVat={() => setIsVatEnabled(!isVatEnabled)}
+                vatPercent={vatPercent}
+                onChangeVatPercent={setVatPercent}
+                paymentMethod={paymentMethod}
+                onSelectPaymentMethod={(m) => {
+                  setPaymentMethod(m);
+                  if (m === 'split') {
+                    const half = Math.round(grandTotal / 2);
+                    setSplitCash(half);
+                    setSplitMfs(Math.max(0, grandTotal - half));
+                    setSplitCard(0);
+                  }
+                }}
+                isCompact={isCompactPos}
+                mfsProvider={mfsProvider}
+                onChangeMfsProvider={setMfsProvider}
+                mfsTrxId={mfsTrxId}
+                onChangeMfsTrxId={setMfsTrxId}
+                splitCash={splitCash}
+                onChangeSplitCash={setSplitCash}
+                splitMfs={splitMfs}
+                onChangeSplitMfs={setSplitMfs}
+                splitCard={splitCard}
+                onChangeSplitCard={setSplitCard}
+                tenderedAmount={tenderedAmount}
+                onChangeTendered={setTenderedAmount}
+                changeDue={changeDue}
+                onProcessDispense={handleProcessDispense}
+                onPrintThermal={() => {
+                  setIsMobileCheckoutOpen(false);
+                  setIsThermalModalOpen(true);
+                }}
+                onHoldOrder={() => {
+                  setIsMobileCheckoutOpen(false);
+                  handleHoldOrder();
+                }}
+                onAddFefoItem={(fefoItem) => {
+                  handleAddFefoItem(fefoItem);
+                  setIsMobileCheckoutOpen(false);
+                }}
+                selectedDoctor={selectedDoctor}
+                onSelectDoctor={setSelectedDoctor}
+                selectedCustomer={selectedCustomer}
+                onSelectCustomer={setSelectedCustomer}
+                isBengaliReceipt={isBengaliReceipt}
+                onToggleBengaliReceipt={() => setIsBengaliReceipt(!isBengaliReceipt)}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Global Ctrl+K Spotlight Command Palette */}
+      {isCommandPaletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPaletteModal
+            isOpen={isCommandPaletteOpen}
+            onClose={() => setIsCommandPaletteOpen(false)}
+            activeTab={activeTab}
+            onNavigateTab={handleNavSelect}
+            isCompactPos={isCompactPos}
+            isDarkMode={isDarkMode}
+            onQuickAddMedicine={(medId) => {
+              const med = PharmacyService.getMedicines().find((m) => m.id === medId);
+              if (!med) return;
+              const fefo = PharmacyService.getFefoBatchForMedicine(med.id, currentUser?.branchId);
+              if (!fefo.batch || fefo.totalStock <= 0) {
+                addToast(`"${med.name}" is out of stock`, 'error');
+                return;
+              }
+              setActiveTab('pos');
+              handleFastAddItem(med.name, Number(fefo.batch.sellingPrice) || med.sellingPrice || 0, fefo.batch.batchNumber, fefo.batch.expiryDate, false, {
+                medicineId: med.id,
+                batchId: fefo.batch.id,
+                sub: med.genericName || med.strength || '',
+                company: med.manufacturer || '',
+                isColdChain: (med.rackLocation || '').toLowerCase().includes('fridge'),
+                storageTemp: med.rackLocation || 'Room Temp',
+                isRxRequired: med.requiresPrescription || false,
+                purchasePrice: Number(fefo.batch.purchasePrice) || med.purchasePrice || 0,
+                stock: fefo.totalStock,
+                barcode: med.barcode || med.sku,
+                packSize: med.packSize || 10,
+              });
+            }}
+            onSelectCustomer={(custId) => {
+              const found = CustomerService.getCustomers().find((c) => c.id === custId);
+              if (found) {
+                setSelectedCustomer(found);
+                setActiveTab('pos');
+                addToast(`Attached customer ${found.name} to POS`, 'success');
+              }
+            }}
+            onTriggerAction={(act: PaletteQuickAction) => {
+              if (act === 'barcode') setIsSmartBarcodeModalOpen(true);
+              else if (act === 'hold') handleHoldOrder();
+              else if (act === 'dispense') handleProcessDispense();
+              else if (act === 'memo') setIsThermalModalOpen(true);
+              else if (act === 'toggle_compact') handleToggleCompactPos();
+              else if (act === 'toggle_theme') setIsDarkMode((d) => !d);
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

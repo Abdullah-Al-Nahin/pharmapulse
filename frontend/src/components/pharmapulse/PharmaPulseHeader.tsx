@@ -13,6 +13,8 @@ import {
   ShieldCheck,
   Building2,
   Menu,
+  Minimize2,
+  Maximize2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { BranchService } from '../../services/branchService';
@@ -24,6 +26,9 @@ interface PharmaPulseHeaderProps {
   onFefoAuditClick?: () => void;
   onPrinterStatusClick?: () => void;
   onSearchFocus?: () => void;
+  onOpenCommandPalette?: () => void;
+  isCompactPos?: boolean;
+  onToggleCompactPos?: () => void;
   language: 'EN' | 'BN';
   onToggleLanguage: (lang: 'EN' | 'BN') => void;
   onOpenSettings?: () => void;
@@ -76,6 +81,9 @@ export const PharmaPulseHeader: React.FC<PharmaPulseHeaderProps> = ({
   onFefoAuditClick = () => {},
   onPrinterStatusClick = () => {},
   onSearchFocus,
+  onOpenCommandPalette,
+  isCompactPos = false,
+  onToggleCompactPos,
   language,
   onToggleLanguage,
   onOpenSettings,
@@ -176,9 +184,19 @@ export const PharmaPulseHeader: React.FC<PharmaPulseHeaderProps> = ({
               ? 'ওষুধ, জেনেরিক বা বারকোড খুঁজুন...'
               : 'Search Medicine, Barcode...'}
           </span>
-          <kbd className="hidden md:inline-block px-1.5 py-0.5 rounded bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-500 dark:text-slate-400 text-[10px] font-mono font-bold shadow-2xs shrink-0">
+          <button
+            type="button"
+            onClick={(e) => {
+              if (onOpenCommandPalette) {
+                e.stopPropagation();
+                onOpenCommandPalette();
+              }
+            }}
+            title="Open Global Command Palette (Ctrl+K)"
+            className="hidden md:inline-block px-1.5 py-0.5 rounded bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-500 dark:text-slate-300 hover:border-emerald-500 hover:text-emerald-600 text-[10px] font-mono font-bold shadow-2xs shrink-0 cursor-pointer transition"
+          >
             ⌘K
-          </kbd>
+          </button>
         </div>
       </div>
 
@@ -233,6 +251,23 @@ export const PharmaPulseHeader: React.FC<PharmaPulseHeaderProps> = ({
           >
             <Keyboard className="w-3.5 h-3.5 text-slate-500" />
             <span className="text-[11px]">Hotkeys</span>
+          </button>
+        )}
+
+        {/* High-Density PC Counter Mode Toggle */}
+        {onToggleCompactPos && (
+          <button
+            type="button"
+            onClick={onToggleCompactPos}
+            title={isCompactPos ? 'Standard POS Spacing' : 'Compact Counter Mode (1366×768)'}
+            className={`hidden lg:flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+              isCompactPos
+                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+            }`}
+          >
+            {isCompactPos ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
+            <span className="text-[11px]">Compact</span>
           </button>
         )}
 

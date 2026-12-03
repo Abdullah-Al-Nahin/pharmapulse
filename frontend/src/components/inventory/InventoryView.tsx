@@ -35,6 +35,7 @@ import { inventoryApi, batchApi, supplierApi } from '../../lib/api';
 import { PharmacyService } from '../../services/pharmacyService';
 import { InventoryAdvancedService } from '../../services/inventoryAdvancedService';
 import { getCurrentLocale, subscribeLocale } from '../../utils/i18nFormatter';
+import { printBarcodeStickersWindow } from '../../utils/posClinicalAndShare';
 import { 
   QuarantineRecord, 
   DamagedStockRecord, 
@@ -556,8 +557,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
                   onClick={() => setStockFilter(f.id as any)}
                   className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-all ${
                     stockFilter === f.id
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      ? 'bg-slate-900 text-white dark:bg-emerald-600'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
                   }`}
                 >
                   {f.label}
@@ -615,7 +616,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
                       Formula: <strong className="text-slate-700 font-medium dark:text-slate-200">{med.genericName}</strong> • {med.dosageForm} ({med.strength})
                     </p>
 
-                    <div className="flex items-center gap-3 text-xs text-slate-500 pt-0.5 dark:text-slate-400">
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 pt-0.5 dark:text-slate-400">
                       <span className="flex items-center gap-1">
                         <MapPin className="w-3.5 h-3.5 text-slate-400" />
                         Rack: <strong className="text-slate-700 dark:text-slate-200">{med.rackLocation}</strong>
@@ -637,7 +638,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
                           <AlertTriangle className="w-4 h-4 text-amber-500 animate-pulse" />
                         )}
                         <span className={`text-base font-extrabold ${
-                          stockInfo.isLowStock ? 'text-amber-600' : 'text-slate-900'
+                          stockInfo.isLowStock ? 'text-amber-600 dark:text-amber-400' : 'text-slate-900 dark:text-white'
                         }`}>
                           {stockInfo.totalStock} {med.unitOfMeasure}s
                         </span>
@@ -648,6 +649,27 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
                     </div>
 
                     <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const topBatch = stockInfo.activeBatches[0];
+                          printBarcodeStickersWindow({
+                            name: med.name,
+                            genericName: med.genericName,
+                            strength: med.strength,
+                            barcode: med.barcode || med.sku || med.id.slice(0, 12).toUpperCase(),
+                            batchNumber: topBatch?.batchNumber || 'MASTER',
+                            expiryDate: topBatch?.expiryDate || 'N/A',
+                            mrp: Number(topBatch?.mrp || topBatch?.sellingPrice || med.mrp || med.sellingPrice || 0),
+                          });
+                        }}
+                        title="Print Shelf / Strip Barcode Labels"
+                        className="bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 text-slate-700 border border-slate-300 px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 flex items-center gap-1"
+                      >
+                        <Barcode className="w-3.5 h-3.5" />
+                        <span>Labels</span>
+                      </button>
+
                       <button
                         onClick={() => {
                           setBatchModalMed(med);

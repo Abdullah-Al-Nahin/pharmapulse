@@ -19,7 +19,8 @@ import {
   Lock,
   Check,
   User,
-  Search
+  Search,
+  ChevronUp,
 } from 'lucide-react';
 import { FefoQueueItem, DoctorInfo } from '../../types/pharmapulse';
 import { Customer } from '../../types/customer';
@@ -42,8 +43,19 @@ interface PharmaPulseCheckoutProps {
   onToggleVat?: () => void;
   vatPercent?: number;
   onChangeVatPercent?: (percent: number) => void;
-  paymentMethod: 'cash' | 'card' | 'mfs' | 'due_credit';
-  onSelectPaymentMethod: (method: 'cash' | 'card' | 'mfs' | 'due_credit') => void;
+  paymentMethod: 'cash' | 'card' | 'mfs' | 'due_credit' | 'split';
+  onSelectPaymentMethod: (method: 'cash' | 'card' | 'mfs' | 'due_credit' | 'split') => void;
+  isCompact?: boolean;
+  mfsProvider?: 'bKash' | 'Nagad' | 'Rocket';
+  onChangeMfsProvider?: (p: 'bKash' | 'Nagad' | 'Rocket') => void;
+  mfsTrxId?: string;
+  onChangeMfsTrxId?: (trx: string) => void;
+  splitCash?: number;
+  onChangeSplitCash?: (v: number) => void;
+  splitMfs?: number;
+  onChangeSplitMfs?: (v: number) => void;
+  splitCard?: number;
+  onChangeSplitCard?: (v: number) => void;
   tenderedAmount: number;
   onChangeTendered: (amount: number) => void;
   changeDue: number;
@@ -77,6 +89,17 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
   onChangeVatPercent,
   paymentMethod,
   onSelectPaymentMethod,
+  isCompact = false,
+  mfsProvider = 'bKash',
+  onChangeMfsProvider,
+  mfsTrxId = '',
+  onChangeMfsTrxId,
+  splitCash = 0,
+  onChangeSplitCash,
+  splitMfs = 0,
+  onChangeSplitMfs,
+  splitCard = 0,
+  onChangeSplitCard,
   tenderedAmount,
   onChangeTendered,
   changeDue,
@@ -89,9 +112,25 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
   isBengaliReceipt = true,
   onToggleBengaliReceipt,
 }) => {
-  const [customerPhone, setCustomerPhone] = useState('');
+  const [customerPhone, setCustomerPhone] = useState(selectedCustomer?.phone || '');
   const [matchedCustomer, setMatchedCustomer] = useState<Customer | null>(selectedCustomer || null);
   const [velocityFilter, setVelocityFilter] = useState<'1D' | '7D' | '1M' | '1Y'>('7D');
+  const [showFefoQueue, setShowFefoQueue] = useState<boolean>(!isCompact);
+
+  React.useEffect(() => {
+    setShowFefoQueue(!isCompact);
+  }, [isCompact]);
+
+  React.useEffect(() => {
+    if (selectedCustomer?.phone && !customerPhone) {
+      setCustomerPhone(selectedCustomer.phone);
+      setMatchedCustomer(selectedCustomer);
+    }
+  }, [selectedCustomer]);
+
+  const splitTotalPaid = Number(splitCash || 0) + Number(splitMfs || 0) + Number(splitCard || 0);
+  const splitDue = Math.max(0, Number((grandTotal - splitTotalPaid).toFixed(2)));
+  const splitChange = Math.max(0, Number((splitTotalPaid - grandTotal).toFixed(2)));
 
   // RBAC Admin Lock for Due / Credit Billing
   const { currentUser, isSuperAdmin } = useAuth();
@@ -244,7 +283,7 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
   return (
     <div className="flex flex-col gap-4">
       {/* Checkout & Billing Card */}
-      <div className="p-5 rounded-2xl bg-white dark:bg-[#161b26] border border-slate-200 dark:border-slate-800 shadow-md flex flex-col gap-3.5">
+      <div className={`${isCompact ? 'p-3.5 gap-2.5' : 'p-5 gap-3.5'} rounded-2xl bg-white dark:bg-[#161b26] border border-slate-200 dark:border-slate-800 shadow-md flex flex-col`}>
         <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2">
             <Receipt className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
@@ -442,7 +481,7 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
           <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
             PAYMENT METHOD
           </label>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
             <button
               id="pay-method-cash"
               onClick={() => onSelectPaymentMethod('cash')}
@@ -513,7 +552,7 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                   document.getElementById('pay-method-card')?.focus();
                 } else if (e.key === 'ArrowRight') {
                   e.preventDefault();
-                  document.getElementById('pay-method-due')?.focus();
+                  document.getElementById('pay-method-split')?.focus();
                 } else if (e.key === 'ArrowUp') {
                   e.preventDefault();
                   (document.getElementById('checkout-special-disc') || document.getElementById('customer-phone-input'))?.focus();
@@ -532,7 +571,37 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
               }`}
             >
               <QrCode className="w-4 h-4" />
-              <span>MFS (bKash)</span>
+              <span>MFS</span>
+            </button>
+            <button
+              id="pay-method-split"
+              onClick={() => onSelectPaymentMethod('split')}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  document.getElementById('pay-method-mfs')?.focus();
+                } else if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  document.getElementById('pay-method-due')?.focus();
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  (document.getElementById('checkout-special-disc') || document.getElementById('customer-phone-input'))?.focus();
+                } else if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  document.getElementById('checkout-dispense-btn')?.focus();
+                } else if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelectPaymentMethod('split');
+                }
+              }}
+              className={`py-2 px-1.5 rounded-xl text-xs font-bold flex flex-col items-center gap-1 transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                paymentMethod === 'split'
+                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-700/20'
+                  : 'bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+              }`}
+            >
+              <Coins className="w-4 h-4" />
+              <span>Split</span>
             </button>
             <button
               id="pay-method-due"
@@ -540,7 +609,7 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
               onKeyDown={(e) => {
                 if (e.key === 'ArrowLeft') {
                   e.preventDefault();
-                  document.getElementById('pay-method-mfs')?.focus();
+                  document.getElementById('pay-method-split')?.focus();
                 } else if (e.key === 'ArrowUp') {
                   e.preventDefault();
                   (document.getElementById('checkout-special-disc') || document.getElementById('customer-phone-input'))?.focus();
@@ -552,7 +621,7 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                   onSelectPaymentMethod('due_credit');
                 }
               }}
-              className={`py-2 px-1.5 rounded-xl text-xs font-bold flex flex-col items-center gap-1 transition-all relative focus:outline-none focus:ring-2 focus:ring-rose-500 ${
+              className={`col-span-2 sm:col-span-1 py-2 px-1.5 rounded-xl text-xs font-bold flex flex-col items-center gap-1 transition-all relative focus:outline-none focus:ring-2 focus:ring-rose-500 ${
                 paymentMethod === 'due_credit'
                   ? 'bg-rose-600 text-white shadow-md shadow-rose-700/20'
                   : 'bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
@@ -560,15 +629,150 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
             >
               <Building2 className="w-4 h-4" />
               <div className="flex items-center gap-1">
-                <span>Due / বাকিতে</span>
+                <span>Due</span>
                 {!isAdmin && <Lock className="w-2.5 h-2.5 text-rose-500" />}
               </div>
             </button>
           </div>
         </div>
 
+        {/* MFS Provider & TrxID Panel */}
+        {paymentMethod === 'mfs' && (
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                MFS Wallet Provider:
+              </span>
+              <div className="flex items-center gap-1">
+                {(['bKash', 'Nagad', 'Rocket'] as const).map((prov) => (
+                  <button
+                    key={prov}
+                    type="button"
+                    onClick={() => onChangeMfsProvider?.(prov)}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition ${
+                      mfsProvider === prov
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {prov}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <input
+              type="text"
+              placeholder={`${mfsProvider} TrxID / Reference # (Optional)`}
+              value={mfsTrxId}
+              onChange={(e) => onChangeMfsTrxId?.(e.target.value)}
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-900 dark:text-white outline-none focus:border-emerald-500"
+            />
+          </div>
+        )}
+
+        {/* Split Tender Breakdown Panel */}
+        {paymentMethod === 'split' && (
+          <div className="p-3 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-800/70 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-extrabold text-indigo-900 dark:text-indigo-200">
+                Split Payment Allocation (৳{grandTotal.toFixed(2)})
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const half = Math.round(grandTotal / 2);
+                  onChangeSplitCash?.(half);
+                  onChangeSplitMfs?.(Math.max(0, grandTotal - half));
+                  onChangeSplitCard?.(0);
+                }}
+                className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-700 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer"
+              >
+                50 / 50 Split
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Cash (৳)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={splitCash}
+                  onChange={(e) => onChangeSplitCash?.(Math.max(0, parseFloat(e.target.value) || 0))}
+                  className="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400">{mfsProvider} (৳)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={splitMfs}
+                  onChange={(e) => onChangeSplitMfs?.(Math.max(0, parseFloat(e.target.value) || 0))}
+                  className="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Card POS (৳)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={splitCard}
+                  onChange={(e) => onChangeSplitCard?.(Math.max(0, parseFloat(e.target.value) || 0))}
+                  className="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
+                />
+              </div>
+            </div>
+
+            {splitMfs > 0 && (
+              <div className="flex flex-col sm:flex-row gap-1.5">
+                <div className="flex items-center gap-1 shrink-0">
+                  {(['bKash', 'Nagad', 'Rocket'] as const).map((prov) => (
+                    <button
+                      key={prov}
+                      type="button"
+                      onClick={() => onChangeMfsProvider?.(prov)}
+                      className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer ${
+                        mfsProvider === prov
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {prov}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  placeholder="MFS TrxID..."
+                  value={mfsTrxId}
+                  onChange={(e) => onChangeMfsTrxId?.(e.target.value)}
+                  className="flex-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-900 dark:text-white outline-none"
+                />
+              </div>
+            )}
+
+            <div className="flex items-center justify-between pt-1 border-t border-indigo-200/70 dark:border-indigo-800/60 text-xs font-mono">
+              <span className="text-slate-600 dark:text-slate-300">
+                Paid Now: <strong className="text-emerald-700 dark:text-emerald-400">৳{splitTotalPaid.toFixed(2)}</strong>
+              </span>
+              {splitDue > 0.01 ? (
+                <span className="font-extrabold text-rose-600 dark:text-rose-400">
+                  Balance Due: ৳{splitDue.toFixed(2)}
+                </span>
+              ) : splitChange > 0.01 ? (
+                <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                  Change: ৳{splitChange.toFixed(2)}
+                </span>
+              ) : (
+                <span className="font-bold text-emerald-700 dark:text-emerald-400">Balanced Exact</span>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Due / Credit Billing Admin Guard Panel */}
-        {paymentMethod === 'due_credit' && (
+        {(paymentMethod === 'due_credit' || (paymentMethod === 'split' && splitDue > 0.01)) && (
           <div className="flex flex-col gap-2.5 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
             {!isDueAuthorized ? (
               <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border-2 border-rose-300 dark:border-rose-800 rounded-xl space-y-2.5">
@@ -635,7 +839,7 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                   </span>
                 </div>
                 <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
-                  ইনভয়েসের মোট বকেয়া <strong>৳{grandTotal.toFixed(2)}</strong> গ্রাহকের লেজারে (Accounts Receivable) ক্রেডিট হিসেবে যুক্ত হবে।
+                  ইনভয়েসের মোট বকেয়া <strong>৳{(paymentMethod === 'split' ? splitDue : grandTotal).toFixed(2)}</strong> গ্রাহকের লেজারে (Accounts Receivable) ক্রেডিট হিসেবে যুক্ত হবে।
                 </p>
               </div>
             )}
@@ -857,7 +1061,10 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
           <button
             id="checkout-dispense-btn"
             onClick={() => {
-              if (paymentMethod === 'due_credit' && !isDueAuthorized) {
+              const needsApproval =
+                (paymentMethod === 'due_credit' || (paymentMethod === 'split' && splitDue > 0.01)) &&
+                !isDueAuthorized;
+              if (needsApproval) {
                 alert('অননুমোদিত অ্যাক্সেস: ADMIN প্যানেল ব্যাতিত অন্য কেউ বাকিতে বিল করতে পারবে না। অনুগ্রহ করে অ্যাডমিন পিন দিয়ে অনুমোদন নিন।');
                 return;
               }
@@ -882,14 +1089,14 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                 target?.focus();
               }
             }}
-            disabled={paymentMethod === 'due_credit' && !isDueAuthorized}
+            disabled={(paymentMethod === 'due_credit' || (paymentMethod === 'split' && splitDue > 0.01)) && !isDueAuthorized}
             className={`w-full py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 ${
-              paymentMethod === 'due_credit' && !isDueAuthorized
+              (paymentMethod === 'due_credit' || (paymentMethod === 'split' && splitDue > 0.01)) && !isDueAuthorized
                 ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed border border-slate-300 dark:border-slate-700'
                 : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-700/25 active:scale-[0.99] cursor-pointer'
             }`}
           >
-            {paymentMethod === 'due_credit' && !isDueAuthorized ? (
+            {(paymentMethod === 'due_credit' || (paymentMethod === 'split' && splitDue > 0.01)) && !isDueAuthorized ? (
               <>
                 <Lock className="w-4 h-4" />
                 <span>🔒 Admin Approval Required for Due Bill</span>
@@ -942,18 +1149,29 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
 
       {/* FEFO Priority Queue Card */}
       <div className="p-4 rounded-2xl bg-white dark:bg-[#161b26] border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col gap-2.5">
-        <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+        <div className={`flex items-center justify-between ${showFefoQueue ? 'pb-2 border-b border-slate-100 dark:border-slate-800' : ''}`}>
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-orange-500" />
             <span className="font-bold text-xs text-slate-800 dark:text-white">
               FEFO Priority Queue
             </span>
           </div>
-          <span className="px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-800 text-[10px] font-bold">
-            Action Needed
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-800 text-[10px] font-bold">
+              {fefoQueue.length > 0 ? `${fefoQueue.length} Alerts` : 'Safe'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowFefoQueue((prev) => !prev)}
+              aria-label="Toggle FEFO Priority Queue"
+              className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+            >
+              {showFefoQueue ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+          </div>
         </div>
 
+        {showFefoQueue && (
         <div className="flex flex-col gap-2">
           {fefoQueue.length === 0 ? (
             <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/40 text-center flex flex-col items-center py-4">
@@ -1008,6 +1226,7 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
             ))
           )}
         </div>
+        )}
       </div>
 
       {/* Dispensing Velocity Trend Card */}

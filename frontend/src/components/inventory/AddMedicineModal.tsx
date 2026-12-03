@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { X, Barcode, Sparkles, AlertTriangle } from 'lucide-react';
+import { X, Barcode, Sparkles, AlertTriangle, Camera } from 'lucide-react';
 import { Medicine, MedicineCategory, Supplier } from '../../types/pharmacy';
 import { PharmacyService } from '../../services/pharmacyService';
+import { CameraBarcodeScanner } from '../common/CameraBarcodeScanner';
 
 interface AddMedicineModalProps {
   isOpen: boolean;
@@ -37,12 +38,16 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
   const [form, setForm] = useState(createInitialMedicineState);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showBarcodeCamera, setShowBarcodeCamera] = useState(false);
 
   const supplierOptions =
     suppliers && suppliers.length > 0 ? suppliers : PharmacyService.getSuppliers();
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setShowBarcodeCamera(false);
+      return;
+    }
     setErrorMsg(null);
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -391,15 +396,40 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                   <Barcode className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   <span>Product Barcode / GTIN / EAN-13 (বারকোড নম্বর)</span>
                 </label>
-                <button
-                  type="button"
-                  onClick={handleGenerateBarcode}
-                  className="px-2.5 py-1 text-[11px] font-semibold bg-white dark:bg-slate-800 hover:bg-emerald-100 dark:hover:bg-emerald-900 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Auto Generate Barcode</span>
-                </button>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setShowBarcodeCamera((prev) => !prev)}
+                    className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs border ${
+                      showBarcodeCamera
+                        ? 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700'
+                        : 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
+                    }`}
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>{showBarcodeCamera ? 'Close Camera' : 'Scan via Camera'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleGenerateBarcode}
+                    className="px-2.5 py-1 text-[11px] font-semibold bg-white dark:bg-slate-800 hover:bg-emerald-100 dark:hover:bg-emerald-900 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Auto Generate Barcode</span>
+                  </button>
+                </div>
               </div>
+              {showBarcodeCamera && (
+                <CameraBarcodeScanner
+                  isOpen={isOpen && showBarcodeCamera}
+                  compact
+                  onClose={() => setShowBarcodeCamera(false)}
+                  onDetected={(code) => {
+                    setForm((prev) => ({ ...prev, barcode: code }));
+                    setShowBarcodeCamera(false);
+                  }}
+                />
+              )}
               <input
                 type="text"
                 placeholder="Scan with barcode gun or type EAN-13 / GTIN code..."

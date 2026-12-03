@@ -255,7 +255,7 @@ export const CustomerManagementView: React.FC = () => {
             </span>
           </div>
           <div className="text-[11px] text-slate-400">
-            Total credit limit allocated: <strong className="text-slate-600 font-mono dark:text-slate-300">${totalCreditLimitAllocated.toFixed(2)}</strong>
+            Total credit limit allocated: <strong className="text-slate-600 font-mono dark:text-slate-300">৳{totalCreditLimitAllocated.toFixed(2)}</strong>
           </div>
         </div>
 
@@ -296,7 +296,7 @@ export const CustomerManagementView: React.FC = () => {
             </span>
           </div>
           <div className="text-[11px] text-slate-400">
-            Cash discount liability: <strong className="text-emerald-700 font-mono font-bold dark:text-emerald-300">${totalLoyaltyValue.toFixed(2)}</strong>
+            Cash discount liability: <strong className="text-emerald-700 font-mono font-bold dark:text-emerald-300">৳{totalLoyaltyValue.toFixed(2)}</strong>
           </div>
         </div>
 
@@ -653,7 +653,7 @@ export const CustomerManagementView: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1 dark:text-slate-200">Credit Limit ($)</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1 dark:text-slate-200">Credit Limit (৳)</label>
                   <input
                     type="number"
                     step="50"

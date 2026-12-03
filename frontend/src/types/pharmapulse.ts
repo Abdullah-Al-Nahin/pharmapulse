@@ -25,6 +25,8 @@ export interface PharmaCartItem {
   barcode?: string;
   strength?: string;
   stock?: number;
+  saleUnit?: 'Piece' | 'Strip' | 'Box';
+  packSize?: number;
   // Optical / Glasses Extensions
   isNegotiable?: boolean;
   frameModel?: string;
