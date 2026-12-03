@@ -10,7 +10,6 @@ import {
   ChevronRight,
   Menu,
   Clock,
-  Plus,
   RotateCcw,
   Users,
   ClipboardCheck,
@@ -73,6 +72,54 @@ interface SidebarGroup {
     badgeColor?: string;
   }[];
 }
+
+/**
+ * Brand emblem shared across expanded/collapsed sidebar and mobile drawer.
+ * Uses React.useId() so hidden desktop and mobile SVG defs never collide.
+ */
+const PharmaPulseLogoMark: React.FC<{ className?: string }> = ({ className = 'w-9 h-9' }) => {
+  const uid = React.useId().replace(/:/g, '');
+  const gradId = `pp-logo-grad-${uid}`;
+
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#10b981" />
+          <stop offset="55%" stopColor="#0d9488" />
+          <stop offset="100%" stopColor="#0f766e" />
+        </linearGradient>
+      </defs>
+      <rect x="2" y="2" width="60" height="60" rx="15" fill={`url(#${gradId})`} />
+      <rect
+        x="2.75"
+        y="2.75"
+        width="58.5"
+        height="58.5"
+        rx="14.25"
+        stroke="#6ee7b7"
+        strokeOpacity="0.35"
+        strokeWidth="1.5"
+      />
+      <rect x="25" y="12" width="14" height="40" rx="4.5" fill="#ffffff" />
+      <rect x="12" y="25" width="40" height="14" rx="4.5" fill="#ffffff" />
+      <path
+        d="M 15.5 32 L 23.5 32 L 26.5 25.5 L 30.5 38.5 L 34.5 27.5 L 37.5 34.5 L 40.5 32 L 48.5 32"
+        stroke="#0d9488"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="47.5" cy="16.5" r="3.5" fill="#a7f3d0" />
+    </svg>
+  );
+};
 
 export const PharmaPulseSidebar: React.FC<PharmaPulseSidebarProps> = ({
   activeTab,
@@ -225,13 +272,22 @@ export const PharmaPulseSidebar: React.FC<PharmaPulseSidebarProps> = ({
     <>
       <div className="flex-1 flex flex-col min-h-0">
         {/* Brand Logo Header */}
-        <div className="h-16 px-4 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 shrink-0">
-          <div className="flex items-center gap-3 overflow-hidden">
-            {/* Pharmacy Cross Icon */}
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white flex items-center justify-center p-1.5 shadow-sm shrink-0">
-              <Plus className="w-5 h-5 stroke-[3]" />
-            </div>
-            {!collapsedMode && (
+        {collapsedMode && !mobileDrawer ? (
+          <div className="h-16 px-2 flex items-center justify-center border-b border-slate-100 dark:border-slate-800 shrink-0">
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              title={isBn ? 'মেনু বড় করুন' : 'Expand Sidebar'}
+              aria-label="Expand sidebar"
+              className="group relative flex items-center justify-center p-1 rounded-2xl hover:bg-slate-100 dark:hover:bg-slate-800/80 transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            >
+              <PharmaPulseLogoMark className="w-10 h-10 shrink-0 shadow-xs rounded-xl transition-transform duration-200 group-hover:scale-105" />
+            </button>
+          </div>
+        ) : (
+          <div className="h-16 px-4 flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <PharmaPulseLogoMark className="w-9 h-9 shrink-0 shadow-xs rounded-xl" />
               <div className="flex flex-col leading-tight min-w-0">
                 <span className="font-black text-base tracking-tight text-slate-900 dark:text-white truncate">
                   {isBn ? 'ফার্মাপালস' : 'PharmaPulse'}
@@ -240,33 +296,43 @@ export const PharmaPulseSidebar: React.FC<PharmaPulseSidebarProps> = ({
                   {isBn ? 'হাসপাতাল ও রিটেইল ওএস' : 'HOSPITAL & RETAIL OS'}
                 </span>
               </div>
+            </div>
+            {mobileDrawer ? (
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                aria-label="Close navigation menu"
+                className="p-2 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onToggleCollapse}
+                aria-label="Toggle sidebar"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer shrink-0"
+              >
+                <Menu className="w-4 h-4" />
+              </button>
             )}
           </div>
-          {mobileDrawer ? (
-            <button
-              type="button"
-              onClick={onCloseMobile}
-              aria-label="Close navigation menu"
-              className="p-2 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              aria-label="Toggle sidebar"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-          )}
-        </div>
+        )}
 
         {/* Scrollable Navigation Area */}
         <div className="flex-1 overflow-y-auto py-3 px-3 flex flex-col gap-4 scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-800">
-          {/* Active Branch Pill */}
-          {!collapsedMode && (
+          {/* Active Branch Pill or Collapsed Menu Toggle */}
+          {collapsedMode ? (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              title={isBn ? 'সাইডবার খুলুন' : 'Expand Menu'}
+              aria-label="Expand sidebar"
+              className="w-full flex items-center justify-center py-2.5 px-2 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-300 dark:hover:border-emerald-700 transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            >
+              <Menu className="w-4 h-4 shrink-0" />
+            </button>
+          ) : (
             <div className="px-1">
               <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-300">
                 <div className="flex items-center gap-2 min-w-0">
