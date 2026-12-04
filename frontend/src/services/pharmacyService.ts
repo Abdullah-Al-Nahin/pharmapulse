@@ -50,7 +50,77 @@ const STORAGE_KEYS = {
   SUPPLIER_LEDGERS: 'rx_supplier_ledgers_v1',
   CLEARED_SCOPES: 'rx_cleared_scopes_v1',
   MASTER_PRICING: 'rx_master_pricing_v1',
+  BATCH_META: 'rx_batch_meta_v1',
 };
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuid(val?: string | null): boolean {
+  return UUID_REGEX.test(String(val || '').trim());
+}
+
+const DOSAGE_FORM_MAP: Record<string, string> = {
+  tablet: 'TABLET',
+  capsule: 'CAPSULE',
+  syrup: 'SYRUP',
+  suspension: 'SUSPENSION',
+  injection: 'INJECTION',
+  ointment_cream: 'OINTMENT_CREAM',
+  'ointment / cream': 'OINTMENT_CREAM',
+  ointment: 'OINTMENT_CREAM',
+  cream: 'OINTMENT_CREAM',
+  eye_ear_drops: 'EYE_EAR_DROPS',
+  'eye / ear drops': 'EYE_EAR_DROPS',
+  ophthalmic_drop: 'OPHTHALMIC_DROP',
+  'ophthalmic drop': 'OPHTHALMIC_DROP',
+  ophthalmic_ointment: 'OPHTHALMIC_OINTMENT',
+  ophthalmic_gel: 'OPHTHALMIC_GEL',
+  inhaler_respule: 'INHALER_RESPULE',
+  'inhaler / respule': 'INHALER_RESPULE',
+  inhaler: 'INHALER_RESPULE',
+  suppository: 'SUPPOSITORY',
+  iv_infusion: 'IV_INFUSION',
+  'iv infusion': 'IV_INFUSION',
+  transdermal_patch: 'TRANSDERMAL_PATCH',
+  powder_sachet: 'POWDER_SACHET',
+  other: 'OTHER',
+};
+
+function normalizePrismaDosageForm(raw?: string): string {
+  const key = String(raw || '')
+    .trim()
+    .toLowerCase();
+  if (DOSAGE_FORM_MAP[key]) return DOSAGE_FORM_MAP[key];
+  const upper = key.toUpperCase();
+  if (Object.values(DOSAGE_FORM_MAP).includes(upper)) return upper;
+  return 'TABLET';
+}
+
+export interface BatchMetaOverride {
+  invoiceNumber?: string;
+  invoiceDate?: string;
+  supplierName?: string;
+}
+
+function getBatchMetaMap(): Record<string, BatchMetaOverride> {
+  try {
+    if (typeof window !== 'undefined') {
+      const raw = localStorage.getItem(STORAGE_KEYS.BATCH_META);
+      if (raw) return JSON.parse(raw);
+    }
+  } catch {}
+  return {};
+}
+
+function saveBatchMetaOverride(key: string, meta: BatchMetaOverride): void {
+  try {
+    if (typeof window !== 'undefined' && key && (meta.invoiceNumber || meta.invoiceDate || meta.supplierName)) {
+      const map = getBatchMetaMap();
+      map[key] = { ...map[key], ...meta };
+      localStorage.setItem(STORAGE_KEYS.BATCH_META, JSON.stringify(map));
+    }
+  } catch {}
+}
 
 export interface MasterPriceOverride {
   purchasePrice: number;
@@ -212,13 +282,56 @@ export class PharmacyService {
         purchaseOrderApi.getPurchaseOrders().catch(() => []),
       ]);
 
+      const batchMetaMap = getBatchMetaMap();
+      const rawBatches = apiBatches.length > 0 ? apiBatches : (cleared.batches ? [] : INITIAL_BATCHES);
+      const mappedApiBatches = rawBatches.map((b: any) => {
+        const medId = b.medicineId || b.productId;
+        const batchNoLower = String(b.batchNumber || '').toLowerCase();
+        const batchMeta = batchMetaMap[b.id] || batchMetaMap[`${medId}__${batchNoLower}`];
+        return {
+          ...b,
+          medicineId: medId, // map Prisma's productId to frontend's medicineId
+          medicineName: b.medicineName || b.product?.name || 'Unknown',
+          sellingPrice: b.sellingPrice !== undefined ? Number(b.sellingPrice) : Number(b.unitSellingPrice || 0),
+          purchasePrice: Number(b.purchasePrice || 0),
+          mrp: Number(b.mrp || 0),
+          invoiceNumber: b.invoiceNumber || batchMeta?.invoiceNumber || undefined,
+          invoiceDate: b.invoiceDate
+            ? new Date(b.invoiceDate).toISOString().split('T')[0]
+            : batchMeta?.invoiceDate || undefined,
+          supplierName: b.supplier?.name || b.supplier?.companyName || b.supplierName || batchMeta?.supplierName || '',
+          expiryDate: b.expiryDate ? String(b.expiryDate).split('T')[0] : '',
+          manufacturingDate: b.manufacturingDate ? String(b.manufacturingDate).split('T')[0] : '',
+        };
+      });
+
+      // Preserve locally created fallback batches not yet mirrored in API response
+      const apiBatchKeys = new Set(mappedApiBatches.map((b: any) => `${b.medicineId}__${String(b.batchNumber || '').toLowerCase()}`));
+      const unsyncedLocalBatches = this.cache.batches.filter(
+        (b) => b.id.startsWith('bat-') && !apiBatchKeys.has(`${b.medicineId}__${String(b.batchNumber || '').toLowerCase()}`)
+      );
+      const newBatches = [...unsyncedLocalBatches, ...mappedApiBatches];
+
       const masterPriceMap = getMasterPricingMap();
       const rawMedicines = apiMedicines.length > 0 ? apiMedicines : (cleared.medicines ? [] : INITIAL_MEDICINES);
       const mappedApiMeds = rawMedicines.map((m: any) => {
         const override = masterPriceMap[m.id];
-        const pPrice = Number(m.purchasePrice || 0) || Number(override?.purchasePrice || 0);
-        const mrpVal = Number(m.mrp || 0) || Number(override?.mrp || 0);
-        const sellVal = Number(m.sellingPrice || 0) || Number(override?.sellingPrice || 0) || mrpVal;
+        const fallbackBatch =
+          (Array.isArray(m.batches) && m.batches[0]) ||
+          newBatches.find((b: any) => b.medicineId === m.id);
+        const pPrice =
+          Number(m.purchasePrice || 0) ||
+          Number(override?.purchasePrice || 0) ||
+          Number(fallbackBatch?.purchasePrice || 0);
+        const mrpVal =
+          Number(m.mrp || 0) ||
+          Number(override?.mrp || 0) ||
+          Number(fallbackBatch?.mrp || 0);
+        const sellVal =
+          Number(m.sellingPrice || 0) ||
+          Number(override?.sellingPrice || 0) ||
+          Number(fallbackBatch?.sellingPrice || fallbackBatch?.unitSellingPrice || 0) ||
+          mrpVal;
         return {
           ...m,
           manufacturer: typeof m.manufacturer === 'object' && m.manufacturer ? m.manufacturer.name : (m.manufacturer || ''),
@@ -238,28 +351,6 @@ export class PharmacyService {
         (m) => m.id.startsWith('med-') && !apiMedIds.has(m.id) && !apiMedNames.has(String(m.name || '').toLowerCase())
       );
       const newMedicines = [...unsyncedLocalMeds, ...mappedApiMeds];
-
-      const rawBatches = apiBatches.length > 0 ? apiBatches : (cleared.batches ? [] : INITIAL_BATCHES);
-      const mappedApiBatches = rawBatches.map((b: any) => ({
-        ...b,
-        medicineId: b.medicineId || b.productId, // map Prisma's productId to frontend's medicineId
-        medicineName: b.medicineName || b.product?.name || 'Unknown',
-        sellingPrice: b.sellingPrice !== undefined ? Number(b.sellingPrice) : Number(b.unitSellingPrice || 0),
-        purchasePrice: Number(b.purchasePrice || 0),
-        mrp: Number(b.mrp || 0),
-        invoiceNumber: b.invoiceNumber || undefined,
-        invoiceDate: b.invoiceDate ? new Date(b.invoiceDate).toISOString().split('T')[0] : undefined,
-        supplierName: b.supplier?.name || b.supplier?.companyName || b.supplierName || '',
-        expiryDate: b.expiryDate ? String(b.expiryDate).split('T')[0] : '',
-        manufacturingDate: b.manufacturingDate ? String(b.manufacturingDate).split('T')[0] : '',
-      }));
-
-      // Preserve locally created fallback batches not yet mirrored in API response
-      const apiBatchKeys = new Set(mappedApiBatches.map((b: any) => `${b.medicineId}__${String(b.batchNumber || '').toLowerCase()}`));
-      const unsyncedLocalBatches = this.cache.batches.filter(
-        (b) => b.id.startsWith('bat-') && !apiBatchKeys.has(`${b.medicineId}__${String(b.batchNumber || '').toLowerCase()}`)
-      );
-      const newBatches = [...unsyncedLocalBatches, ...mappedApiBatches];
 
       const newSuppliers = apiSuppliers.length > 0 ? apiSuppliers : (cleared.suppliers ? [] : INITIAL_SUPPLIERS);
 
@@ -454,7 +545,7 @@ export class PharmacyService {
           supplierLedgers: [],
         };
         Object.values(STORAGE_KEYS).forEach((k) => {
-          if (k === STORAGE_KEYS.MASTER_PRICING) {
+          if (k === STORAGE_KEYS.MASTER_PRICING || k === STORAGE_KEYS.BATCH_META) {
             localStorage.removeItem(k);
           } else if (k !== STORAGE_KEYS.CLEARED_SCOPES) {
             setLocalItem(k, []);
@@ -556,6 +647,7 @@ export class PharmacyService {
         this.cache.batches = [];
         setLocalItem(STORAGE_KEYS.BATCHES, []);
         try {
+          localStorage.removeItem(STORAGE_KEYS.BATCH_META);
           StockAdjustmentService.resetToFactory();
           InventoryAdvancedService.resetToFactory();
           localStorage.setItem('rx_stock_adjustments_db_v2', JSON.stringify([]));
@@ -571,6 +663,8 @@ export class PharmacyService {
         setLocalItem(STORAGE_KEYS.MEDICINES, []);
         setLocalItem(STORAGE_KEYS.BATCHES, []);
         try {
+          localStorage.removeItem(STORAGE_KEYS.MASTER_PRICING);
+          localStorage.removeItem(STORAGE_KEYS.BATCH_META);
           StockAdjustmentService.resetToFactory();
           InventoryAdvancedService.resetToFactory();
           localStorage.setItem('rx_stock_adjustments_db_v2', JSON.stringify([]));
@@ -721,7 +815,7 @@ export class PharmacyService {
     input: Partial<Medicine> & { name: string; genericName: string }
   ): Promise<Medicine> {
     const sku = input.sku || `SKU-${Date.now()}`;
-    const dosageForm = (input.dosageForm || 'TABLET') as DosageForm;
+    const dosageForm = normalizePrismaDosageForm(input.dosageForm) as DosageForm;
     const strength = input.strength?.trim() || '500mg';
     const unitOfMeasure = (input.unitOfMeasure || 'Strip') as Medicine['unitOfMeasure'];
     const packSize = Number(input.packSize) || 10;
@@ -737,10 +831,10 @@ export class PharmacyService {
     const manufacturer = input.manufacturer?.trim() || 'General Manufacturer';
     const barcode = input.barcode?.trim() || undefined;
 
-    const payload = {
+    // Universal payload compatible with both Render (985de1f7) and HEAD schemas
+    const createPayload: Record<string, unknown> = {
       name: input.name.trim(),
       sku,
-      barcode: barcode || null,
       dosageForm,
       strength,
       unitOfMeasure,
@@ -750,13 +844,11 @@ export class PharmacyService {
       requiresPrescription,
       isNarcoticOrSedative,
       vatRate: taxRate,
-      purchasePrice,
-      mrp,
-      sellingPrice,
       description: input.description || '',
       genericName: input.genericName.trim(),
       categoryName: category,
       manufacturerName: manufacturer,
+      ...(barcode ? { barcode } : {}),
     };
 
     // Unset cleared flag so newly added medicines persist across reloads
@@ -768,44 +860,22 @@ export class PharmacyService {
     let createdMed: Medicine | null = null;
     let apiCreated: any = null;
     try {
-      apiCreated = await inventoryApi.createMedicine(payload);
-    } catch (primaryErr: any) {
-      if (primaryErr?.response?.status && primaryErr.response.status < 500) {
-        throw primaryErr;
+      apiCreated = await inventoryApi.createMedicine(createPayload);
+    } catch (err: any) {
+      const errMsg = String(err?.response?.data?.error || err?.message || '');
+      if (barcode && /unique constraint|barcode/i.test(errMsg)) {
+        throw new Error('A medicine with this barcode already exists.');
       }
-      // Compatibility retry for Render backend builds without purchasePrice/mrp/sellingPrice Product columns
-      const legacyPayload: Record<string, unknown> = {
-        name: payload.name,
-        sku: payload.sku,
-        dosageForm: payload.dosageForm,
-        strength: payload.strength,
-        unitOfMeasure: payload.unitOfMeasure,
-        packSize: payload.packSize,
-        reorderLevel: payload.reorderLevel,
-        defaultRackLocation: payload.defaultRackLocation,
-        requiresPrescription: payload.requiresPrescription,
-        isNarcoticOrSedative: payload.isNarcoticOrSedative,
-        vatRate: payload.vatRate,
-        description: payload.description,
-        genericName: payload.genericName,
-        categoryName: payload.categoryName,
-        manufacturerName: payload.manufacturerName,
-        ...(payload.barcode ? { barcode: payload.barcode } : {}),
-      };
-      try {
-        apiCreated = await inventoryApi.createMedicine(legacyPayload);
-      } catch {
-        apiCreated = null;
-      }
+      apiCreated = null;
     }
 
     if (apiCreated && apiCreated.id) {
       createdMed = {
         id: apiCreated.id,
         sku: apiCreated.sku || sku,
-        name: apiCreated.name || payload.name,
-        genericName: apiCreated.generic?.name || payload.genericName,
-        brandName: input.brandName?.trim() || apiCreated.name || payload.name,
+        name: apiCreated.name || String(createPayload.name),
+        genericName: apiCreated.generic?.name || String(createPayload.genericName),
+        brandName: input.brandName?.trim() || apiCreated.name || String(createPayload.name),
         barcode: apiCreated.barcode || barcode,
         category: (apiCreated.category?.name || category) as MedicineCategory,
         dosageForm: (apiCreated.dosageForm || dosageForm) as DosageForm,
@@ -821,16 +891,16 @@ export class PharmacyService {
         purchasePrice: Number(apiCreated.purchasePrice ?? purchasePrice) || purchasePrice,
         mrp: Number(apiCreated.mrp ?? mrp) || mrp,
         sellingPrice: Number(apiCreated.sellingPrice ?? sellingPrice) || sellingPrice,
-        description: apiCreated.description || payload.description,
+        description: apiCreated.description || String(createPayload.description),
         createdAt: apiCreated.createdAt || new Date().toISOString(),
       };
     } else {
       createdMed = {
         id: input.id || `med-${Date.now()}`,
         sku,
-        name: payload.name,
-        genericName: payload.genericName,
-        brandName: input.brandName?.trim() || payload.name,
+        name: String(createPayload.name),
+        genericName: String(createPayload.genericName),
+        brandName: input.brandName?.trim() || String(createPayload.name),
         barcode,
         category,
         dosageForm,
@@ -846,7 +916,7 @@ export class PharmacyService {
         purchasePrice,
         mrp,
         sellingPrice,
-        description: payload.description,
+        description: String(createPayload.description),
         createdAt: new Date().toISOString(),
       };
     }
@@ -966,28 +1036,55 @@ export class PharmacyService {
     };
 
     const cleared = getClearedScopes();
+    const masterPriceMap = getMasterPricingMap();
+    const applyPriceOverrides = (list: any[]) =>
+      (list || []).map((m: any) => {
+        const override = masterPriceMap[m.id];
+        if (!override) return m;
+        return {
+          ...m,
+          purchasePrice: Number(m.purchasePrice || 0) || Number(override.purchasePrice || 0),
+          mrp: Number(m.mrp || 0) || Number(override.mrp || 0),
+          sellingPrice: Number(m.sellingPrice || 0) || Number(override.sellingPrice || 0) || Number(override.mrp || 0),
+        };
+      });
+
     try {
       const [apiMeds, apiBatches] = await Promise.all([
         inventoryApi.getMedicines().catch(() => null),
         batchApi.getBatches().catch(() => null),
       ]);
 
-      const medsData =
-        apiMeds !== null
-          ? apiMeds
-          : cleared.medicines
-          ? []
-          : this.getMedicines();
-      const batchesData =
-        apiBatches !== null
-          ? apiBatches
-          : cleared.batches
-          ? []
-          : this.getBatches();
+      let medsData: any[];
+      if (Array.isArray(apiMeds)) {
+        const apiIds = new Set(apiMeds.map((m: any) => m.id));
+        const apiNames = new Set(apiMeds.map((m: any) => String(m.name || '').toLowerCase()));
+        const localUnsyncedMeds = this.cache.medicines.filter(
+          (m) => m.id.startsWith('med-') && !apiIds.has(m.id) && !apiNames.has(String(m.name || '').toLowerCase())
+        );
+        const baseMeds = apiMeds.length > 0 ? apiMeds : cleared.medicines ? [] : this.getMedicines();
+        medsData = applyPriceOverrides([...localUnsyncedMeds, ...baseMeds]);
+      } else {
+        medsData = applyPriceOverrides(cleared.medicines ? [] : this.getMedicines());
+      }
+
+      let batchesData: any[];
+      if (Array.isArray(apiBatches)) {
+        const apiBatchKeys = new Set(
+          apiBatches.map((b: any) => `${b.productId || b.medicineId}__${String(b.batchNumber || '').toLowerCase()}`)
+        );
+        const localUnsyncedBatches = this.cache.batches.filter(
+          (b) => b.id.startsWith('bat-') && !apiBatchKeys.has(`${b.medicineId}__${String(b.batchNumber || '').toLowerCase()}`)
+        );
+        const baseBatches = apiBatches.length > 0 ? apiBatches : cleared.batches ? [] : this.getBatches();
+        batchesData = [...localUnsyncedBatches, ...baseBatches];
+      } else {
+        batchesData = cleared.batches ? [] : this.getBatches();
+      }
 
       return buildCatalogFrom(medsData, batchesData);
     } catch {
-      const medsData = cleared.medicines ? [] : this.getMedicines();
+      const medsData = applyPriceOverrides(cleared.medicines ? [] : this.getMedicines());
       const batchesData = cleared.batches ? [] : this.getBatches();
       return buildCatalogFrom(medsData, batchesData);
     }
@@ -1077,6 +1174,19 @@ export class PharmacyService {
     return getMasterPricingMap()[id];
   }
 
+  public static getBatchMetaOverride(
+    batchId: string,
+    medicineId?: string,
+    batchNumber?: string
+  ): BatchMetaOverride | undefined {
+    const map = getBatchMetaMap();
+    if (batchId && map[batchId]) return map[batchId];
+    if (medicineId && batchNumber) {
+      return map[`${medicineId}__${String(batchNumber).toLowerCase()}`];
+    }
+    return undefined;
+  }
+
   public static async submitInwardBatch(
     payload: Record<string, any>,
     fallbackBatch: Batch
@@ -1086,36 +1196,86 @@ export class PharmacyService {
       setClearedScopes({ ...flags, batches: false });
     }
 
-    let apiCreated: any = null;
-    try {
-      apiCreated = await batchApi.createBatch(payload);
-    } catch (primaryErr: any) {
-      const serverErrMsg = String(primaryErr?.response?.data?.error || primaryErr?.message || '');
-      if (serverErrMsg.toUpperCase().includes('REGULATORY REJECTION')) {
-        throw new Error(serverErrMsg);
-      }
+    let resolvedProductId = String(payload.productId || fallbackBatch.medicineId || '');
+    const resolvedFallbackBatch: Batch = { ...fallbackBatch };
 
-      // Compatibility retry for older Render backend whose BatchService uses raw prisma.batch.create(data)
-      const compatPayload: Record<string, unknown> = {
-        productId: payload.productId,
-        batchNumber: payload.batchNumber,
-        manufacturingDate: payload.manufacturingDate,
-        expiryDate: payload.expiryDate,
-        purchasePrice: Number(payload.purchasePrice) || 0,
-        mrp: Number(payload.mrp) || 0,
-        unitSellingPrice: Number(payload.unitSellingPrice) || 0,
-        initialQuantity: Number(payload.initialQuantity) || 0,
-        currentStock: Number(payload.currentStock) || 0,
-        status: payload.status || 'ACTIVE',
-        ...(payload.rackLocation ? { rackLocation: payload.rackLocation } : {}),
-        ...(payload.supplierId ? { supplierId: payload.supplierId } : {}),
-      };
+    // If productId is a local med-... ID, attempt to register it on the backend first so Batch FK succeeds
+    if (resolvedProductId && !isUuid(resolvedProductId)) {
+      const localMed = this.cache.medicines.find((m) => m.id === resolvedProductId);
+      if (localMed) {
+        try {
+          const syncedMed = await inventoryApi.createMedicine({
+            name: localMed.name,
+            sku: localMed.sku || `SKU-${Date.now()}`,
+            dosageForm: normalizePrismaDosageForm(localMed.dosageForm),
+            strength: localMed.strength || '500mg',
+            unitOfMeasure: localMed.unitOfMeasure || 'Strip',
+            packSize: Number(localMed.packSize) || 10,
+            reorderLevel: Number(localMed.reorderLevel) || 20,
+            defaultRackLocation: localMed.rackLocation || 'Rack A-01',
+            requiresPrescription: Boolean(localMed.requiresPrescription),
+            isNarcoticOrSedative: Boolean(localMed.isNarcoticOrSedative),
+            vatRate: Number(localMed.taxRate) || 5,
+            description: localMed.description || '',
+            genericName: localMed.genericName || localMed.name,
+            categoryName: localMed.category || 'Antibiotics',
+            manufacturerName: localMed.manufacturer || 'General Manufacturer',
+            ...(localMed.barcode ? { barcode: localMed.barcode } : {}),
+          });
+          if (syncedMed?.id && isUuid(syncedMed.id)) {
+            const oldId = localMed.id;
+            resolvedProductId = syncedMed.id;
+            resolvedFallbackBatch.medicineId = syncedMed.id;
+            this.cache.medicines = this.cache.medicines.map((m) =>
+              m.id === oldId ? { ...m, id: syncedMed.id } : m
+            );
+            setLocalItem(STORAGE_KEYS.MEDICINES, this.cache.medicines);
+            if (
+              Number(localMed.purchasePrice || 0) > 0 ||
+              Number(localMed.mrp || 0) > 0 ||
+              Number(localMed.sellingPrice || 0) > 0
+            ) {
+              saveMasterPricingOverride(syncedMed.id, {
+                purchasePrice: Number(localMed.purchasePrice || 0),
+                mrp: Number(localMed.mrp || 0),
+                sellingPrice: Number(localMed.sellingPrice || 0),
+              });
+            }
+          }
+        } catch {
+          // Proceed cleanly with local cache fallback
+        }
+      }
+    }
+
+    const universalBatchPayload: Record<string, unknown> = {
+      productId: resolvedProductId,
+      batchNumber: String(payload.batchNumber || resolvedFallbackBatch.batchNumber).trim(),
+      manufacturingDate: payload.manufacturingDate || new Date().toISOString(),
+      expiryDate: payload.expiryDate,
+      purchasePrice: Number(payload.purchasePrice) || 0,
+      mrp: Number(payload.mrp) || 0,
+      unitSellingPrice: Number(payload.unitSellingPrice ?? payload.sellingPrice) || 0,
+      initialQuantity: Math.max(0, Math.round(Number(payload.initialQuantity) || 0)),
+      currentStock: Math.max(
+        0,
+        Math.round(Number(payload.currentStock ?? payload.initialQuantity) || 0)
+      ),
+      status: payload.status || 'ACTIVE',
+      ...(payload.rackLocation ? { rackLocation: payload.rackLocation } : {}),
+      ...(payload.branchId ? { branchId: payload.branchId } : {}),
+      ...(payload.branchName ? { branchName: payload.branchName } : {}),
+      ...(isUuid(payload.supplierId) ? { supplierId: payload.supplierId } : {}),
+    };
+
+    let apiCreated: any = null;
+    if (isUuid(resolvedProductId)) {
       try {
-        apiCreated = await batchApi.createBatch(compatPayload);
-      } catch (compatErr: any) {
-        const compatMsg = String(compatErr?.response?.data?.error || compatErr?.message || '');
-        if (compatMsg.toUpperCase().includes('REGULATORY REJECTION')) {
-          throw new Error(compatMsg);
+        apiCreated = await batchApi.createBatch(universalBatchPayload);
+      } catch (err: any) {
+        const serverErrMsg = String(err?.response?.data?.error || err?.message || '');
+        if (serverErrMsg.toUpperCase().includes('REGULATORY REJECTION')) {
+          throw new Error(serverErrMsg);
         }
         apiCreated = null;
       }
@@ -1124,25 +1284,38 @@ export class PharmacyService {
     const savedBatch: Batch =
       apiCreated && apiCreated.id
         ? {
-            ...fallbackBatch,
+            ...resolvedFallbackBatch,
             id: apiCreated.id,
-            medicineId: apiCreated.productId || fallbackBatch.medicineId,
-            medicineName: apiCreated.product?.name || fallbackBatch.medicineName,
-            batchNumber: apiCreated.batchNumber || fallbackBatch.batchNumber,
-            purchasePrice: Number(apiCreated.purchasePrice ?? fallbackBatch.purchasePrice),
-            mrp: Number(apiCreated.mrp ?? fallbackBatch.mrp),
-            sellingPrice: Number(apiCreated.unitSellingPrice ?? fallbackBatch.sellingPrice),
-            initialQuantity: Number(apiCreated.initialQuantity ?? fallbackBatch.initialQuantity),
-            currentStock: Number(apiCreated.currentStock ?? fallbackBatch.currentStock),
-            status: String(apiCreated.status || fallbackBatch.status).toLowerCase() as Batch['status'],
+            medicineId: apiCreated.productId || resolvedFallbackBatch.medicineId,
+            medicineName: apiCreated.product?.name || resolvedFallbackBatch.medicineName,
+            batchNumber: apiCreated.batchNumber || resolvedFallbackBatch.batchNumber,
+            purchasePrice: Number(apiCreated.purchasePrice ?? resolvedFallbackBatch.purchasePrice),
+            mrp: Number(apiCreated.mrp ?? resolvedFallbackBatch.mrp),
+            sellingPrice: Number(apiCreated.unitSellingPrice ?? resolvedFallbackBatch.sellingPrice),
+            initialQuantity: Number(apiCreated.initialQuantity ?? resolvedFallbackBatch.initialQuantity),
+            currentStock: Number(apiCreated.currentStock ?? resolvedFallbackBatch.currentStock),
+            status: String(apiCreated.status || resolvedFallbackBatch.status).toLowerCase() as Batch['status'],
             expiryDate: apiCreated.expiryDate
               ? String(apiCreated.expiryDate).split('T')[0]
-              : fallbackBatch.expiryDate,
+              : resolvedFallbackBatch.expiryDate,
             manufacturingDate: apiCreated.manufacturingDate
               ? String(apiCreated.manufacturingDate).split('T')[0]
-              : fallbackBatch.manufacturingDate,
+              : resolvedFallbackBatch.manufacturingDate,
           }
-        : fallbackBatch;
+        : resolvedFallbackBatch;
+
+    const batchMeta: BatchMetaOverride = {
+      invoiceNumber: payload.invoiceNumber || resolvedFallbackBatch.invoiceNumber,
+      invoiceDate: resolvedFallbackBatch.invoiceDate,
+      supplierName: payload.supplierName || resolvedFallbackBatch.supplierName,
+    };
+    if (batchMeta.invoiceNumber || batchMeta.invoiceDate || batchMeta.supplierName) {
+      saveBatchMetaOverride(savedBatch.id, batchMeta);
+      saveBatchMetaOverride(
+        `${savedBatch.medicineId}__${String(savedBatch.batchNumber || '').toLowerCase()}`,
+        batchMeta
+      );
+    }
 
     const existingIdx = this.cache.batches.findIndex(
       (b) =>

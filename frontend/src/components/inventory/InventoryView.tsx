@@ -188,12 +188,60 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
         supplierApi.getSuppliers()
       ]);
       
-      // Map backend products to frontend Medicine interface (preserving local master pricing overrides)
-      const mappedApiMeds: Medicine[] = medsData.map((p: any) => {
+      // Map backend batches first so product price fallback can inspect batch pricing as well
+      const mappedApiBatches: Batch[] = (batchesData || []).map((b: any) => {
+        const medId = b.productId || b.medicineId;
+        const batchMeta = PharmacyService.getBatchMetaOverride(b.id, medId, b.batchNumber);
+        return {
+          id: b.id,
+          medicineId: medId,
+          medicineName: b.product?.name || b.medicineName || 'Unknown',
+          batchNumber: b.batchNumber,
+          invoiceNumber: b.invoiceNumber || batchMeta?.invoiceNumber || undefined,
+          invoiceDate: b.invoiceDate
+            ? new Date(b.invoiceDate).toISOString().split('T')[0]
+            : batchMeta?.invoiceDate || undefined,
+          manufacturingDate: b.manufacturingDate ? String(b.manufacturingDate).split('T')[0] : '',
+          expiryDate: b.expiryDate ? String(b.expiryDate).split('T')[0] : '',
+          purchasePrice: Number(b.purchasePrice || 0),
+          mrp: Number(b.mrp || 0),
+          sellingPrice: Number(b.unitSellingPrice ?? b.sellingPrice ?? 0),
+          initialQuantity: Number(b.initialQuantity || 0),
+          currentStock: Number(b.currentStock || 0),
+          status: String(b.status || 'active').toLowerCase() as Batch['status'],
+          supplierId: b.supplierId,
+          supplierName: b.supplier?.name || b.supplier?.companyName || batchMeta?.supplierName || 'Unknown',
+          rackLocation: b.rackLocation,
+        };
+      });
+
+      const apiBatchKeys = new Set(
+        mappedApiBatches.map((b) => `${b.medicineId}__${String(b.batchNumber || '').toLowerCase()}`)
+      );
+      const localOnlyBatches = PharmacyService.getBatches().filter(
+        (b) => b.id.startsWith('bat-') && !apiBatchKeys.has(`${b.medicineId}__${String(b.batchNumber || '').toLowerCase()}`)
+      );
+      const mappedBatches = [...localOnlyBatches, ...mappedApiBatches];
+
+      // Map backend products to frontend Medicine interface (preserving local master pricing overrides or batch pricing)
+      const mappedApiMeds: Medicine[] = (medsData || []).map((p: any) => {
         const priceOverride = PharmacyService.getMasterPriceOverride(p.id);
-        const pCost = Number(p.purchasePrice || 0) || Number(priceOverride?.purchasePrice || 0);
-        const pMrp = Number(p.mrp || 0) || Number(priceOverride?.mrp || 0);
-        const pSell = Number(p.sellingPrice || 0) || Number(priceOverride?.sellingPrice || 0) || pMrp;
+        const fallbackBatch =
+          (Array.isArray(p.batches) && p.batches[0]) ||
+          mappedBatches.find((b) => b.medicineId === p.id);
+        const pCost =
+          Number(p.purchasePrice || 0) ||
+          Number(priceOverride?.purchasePrice || 0) ||
+          Number(fallbackBatch?.purchasePrice || 0);
+        const pMrp =
+          Number(p.mrp || 0) ||
+          Number(priceOverride?.mrp || 0) ||
+          Number(fallbackBatch?.mrp || 0);
+        const pSell =
+          Number(p.sellingPrice || 0) ||
+          Number(priceOverride?.sellingPrice || 0) ||
+          Number(fallbackBatch?.sellingPrice || fallbackBatch?.unitSellingPrice || 0) ||
+          pMrp;
         return {
           id: p.id,
           name: p.name,
@@ -225,35 +273,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
         (m) => m.id.startsWith('med-') && !apiMedIds.has(m.id) && !apiMedNames.has(m.name.toLowerCase())
       );
       const mappedMeds = [...localOnlyMeds, ...mappedApiMeds];
-
-      // Map backend batches to frontend Batch interface
-      const mappedApiBatches: Batch[] = batchesData.map((b: any) => ({
-        id: b.id,
-        medicineId: b.productId,
-        medicineName: b.product?.name || 'Unknown',
-        batchNumber: b.batchNumber,
-        invoiceNumber: b.invoiceNumber || undefined,
-        invoiceDate: b.invoiceDate ? new Date(b.invoiceDate).toISOString().split('T')[0] : undefined,
-        manufacturingDate: b.manufacturingDate ? String(b.manufacturingDate).split('T')[0] : '',
-        expiryDate: b.expiryDate ? String(b.expiryDate).split('T')[0] : '',
-        purchasePrice: Number(b.purchasePrice || 0),
-        mrp: Number(b.mrp || 0),
-        sellingPrice: Number(b.unitSellingPrice ?? b.sellingPrice ?? 0),
-        initialQuantity: Number(b.initialQuantity || 0),
-        currentStock: Number(b.currentStock || 0),
-        status: String(b.status || 'active').toLowerCase() as Batch['status'],
-        supplierId: b.supplierId,
-        supplierName: b.supplier?.name || b.supplier?.companyName || 'Unknown',
-        rackLocation: b.rackLocation,
-      }));
-
-      const apiBatchKeys = new Set(
-        mappedApiBatches.map((b) => `${b.medicineId}__${String(b.batchNumber || '').toLowerCase()}`)
-      );
-      const localOnlyBatches = PharmacyService.getBatches().filter(
-        (b) => b.id.startsWith('bat-') && !apiBatchKeys.has(`${b.medicineId}__${String(b.batchNumber || '').toLowerCase()}`)
-      );
-      const mappedBatches = [...localOnlyBatches, ...mappedApiBatches];
 
       const mappedSuppliers = suppliersData.map((s: any) => ({
         ...s,
@@ -869,6 +888,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
         onClose={() => setShowAddModal(false)}
         suppliers={suppliers}
         onSaved={async (created) => {
+          await PharmacyService.syncDatabase();
           await refreshData();
           const hasBatchForCreated = PharmacyService.getBatches().some(
             (b) => b.medicineId === created.id && Number(b.currentStock || 0) > 0

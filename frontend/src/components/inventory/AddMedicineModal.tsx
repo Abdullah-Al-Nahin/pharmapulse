@@ -36,7 +36,7 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
   onSaved,
 }) => {
   const [form, setForm] = useState(createInitialMedicineState);
-  const [addOpeningBatch, setAddOpeningBatch] = useState(false);
+  const [addOpeningBatch, setAddOpeningBatch] = useState(true);
   const [openingBatchNo, setOpeningBatchNo] = useState(() => `BAT-${Math.floor(1000 + Math.random() * 9000)}`);
   const [openingQty, setOpeningQty] = useState<number>(100);
   const [openingExpiry, setOpeningExpiry] = useState<string>(() => {
@@ -57,7 +57,7 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
       return;
     }
     setErrorMsg(null);
-    setAddOpeningBatch(false);
+    setAddOpeningBatch(true);
     setOpeningBatchNo(`BAT-${Math.floor(1000 + Math.random() * 9000)}`);
     setOpeningQty(100);
     const dt = new Date();
@@ -161,7 +161,7 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
       }
 
       setForm(createInitialMedicineState());
-      setAddOpeningBatch(false);
+      setAddOpeningBatch(true);
       if (onSaved) {
         await onSaved(created);
       }
@@ -518,7 +518,7 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
               </div>
             </div>
 
-            {/* Optional Opening Stock Batch Toggle */}
+            {/* Initial Opening Stock Batch Section */}
             <div className="sm:col-span-2 bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 rounded-xl p-3 space-y-2.5">
               <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
                 <div className="flex items-center gap-2">
@@ -529,11 +529,11 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                     className="rounded text-emerald-600 focus:ring-emerald-500 accent-emerald-600"
                   />
                   <span className="font-bold text-slate-800 dark:text-slate-100">
-                    Also Add Opening Stock Batch Now (স্টক ব্যাচসহ যোগ করুন)
+                    Include Initial Stock Batch Now (প্রাথমিক স্টক ব্যাচ যোগ করুন — ইনভেন্টরি ও POS-এ সাথে সাথে যুক্ত হবে)
                   </span>
                 </div>
-                <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                  Optional
+                <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap shrink-0">
+                  Recommended • Active FEFO Stock
                 </span>
               </label>
 

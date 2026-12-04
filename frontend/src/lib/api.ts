@@ -4,9 +4,9 @@ const isLocalhost =
   typeof window !== 'undefined' &&
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
-const defaultBaseURL = isLocalhost
-  ? 'http://localhost:3001/api'
-  : 'https://pharmapulse-backend-wjf5.onrender.com/api';
+const DIRECT_RENDER_API_URL = 'https://pharmapulse-backend-wjf5.onrender.com/api';
+
+const defaultBaseURL = isLocalhost ? 'http://localhost:3001/api' : '/api';
 
 const resolvedBaseURL = import.meta.env.VITE_API_URL || defaultBaseURL;
 
@@ -14,26 +14,11 @@ const api = axios.create({
   baseURL: resolvedBaseURL,
 });
 
-const backendRootURL = resolvedBaseURL.replace(/\/api\/?$/, '');
-let cachedHealthCapabilitiesPromise: Promise<string[] | null> | null = null;
-
-export async function getBackendCapabilities(): Promise<string[] | null> {
-  if (!cachedHealthCapabilitiesPromise) {
-    cachedHealthCapabilitiesPromise = axios
-      .get(`${backendRootURL}/health`, { timeout: 8000 })
-      .then((res) => (Array.isArray(res.data?.capabilities) ? (res.data.capabilities as string[]) : null))
-      .catch(() => {
-        cachedHealthCapabilitiesPromise = null;
-        return null;
-      });
-  }
-  return cachedHealthCapabilitiesPromise;
-}
-
 export async function hasBackendCapability(capability: string): Promise<boolean> {
-  const caps = await getBackendCapabilities();
-  if (!caps) return false;
-  return caps.includes(capability);
+  if (capability === 'cashbook') {
+    return isLocalhost || import.meta.env.VITE_ENABLE_CASHBOOK_API === 'true';
+  }
+  return true;
 }
 
 api.interceptors.request.use((config) => {
@@ -46,9 +31,24 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Gracefully intercept unexpected 404s so Axios never throws uncaught 404 errors in console
+// Fallback cleanly from /api to direct Render URL on non-Vercel static previews,
+// and intercept unexpected 404s so Axios never throws uncaught 404 errors in console.
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const cfg = response?.config as any;
+    if (
+      resolvedBaseURL === '/api' &&
+      typeof response?.data === 'string' &&
+      response.data.trim().startsWith('<!') &&
+      cfg &&
+      !cfg._retriedDirect
+    ) {
+      cfg._retriedDirect = true;
+      cfg.baseURL = DIRECT_RENDER_API_URL;
+      return api.request(cfg);
+    }
+    return response;
+  },
   (error) => {
     if (error?.response?.status === 404) {
       const method = (error?.config?.method || 'get').toLowerCase();

@@ -47,48 +47,88 @@ export const BatchExpiryView: React.FC<BatchExpiryViewProps> = ({ onDataChanged 
         supplierApi.getSuppliers().catch(() => PharmacyService.getSuppliers()),
       ]);
 
-      const mappedMeds = (medsData || []).map((p: any) => ({
-        id: p.id,
-        name: p.name,
-        genericName: p.generic?.name || p.genericName || 'Unknown',
-        brandName: p.name,
-        barcode: p.barcode,
-        category: p.category?.name || p.category || 'Other',
-        dosageForm: p.dosageForm,
-        strength: p.strength,
-        manufacturer: p.manufacturer?.name || p.manufacturer || 'Unknown',
-        unitOfMeasure: p.unitOfMeasure || 'Strip',
-        packSize: p.packSize || 10,
-        reorderLevel: p.reorderLevel || 20,
-        rackLocation: p.defaultRackLocation || p.rackLocation || 'Unassigned',
-        requiresPrescription: !!p.requiresPrescription,
-        isNarcoticOrSedative: !!p.isNarcoticOrSedative,
-        taxRate: Number(p.vatRate ?? p.taxRate ?? 5),
-        purchasePrice: Number(p.purchasePrice || 0),
-        mrp: Number(p.mrp || 0),
-        sellingPrice: Number(p.sellingPrice || 0),
-        createdAt: p.createdAt || new Date().toISOString(),
-      }));
+      const mappedApiBatches: Batch[] = (batchesData || []).map((b: any) => {
+        const medId = b.productId || b.medicineId;
+        const batchMeta = PharmacyService.getBatchMetaOverride(b.id, medId, b.batchNumber);
+        return {
+          id: b.id,
+          medicineId: medId,
+          medicineName: b.product?.name || b.medicineName || 'Unknown',
+          batchNumber: b.batchNumber,
+          invoiceNumber: b.invoiceNumber || batchMeta?.invoiceNumber || undefined,
+          invoiceDate: b.invoiceDate
+            ? new Date(b.invoiceDate).toISOString().split('T')[0]
+            : batchMeta?.invoiceDate || undefined,
+          manufacturingDate: b.manufacturingDate ? String(b.manufacturingDate).split('T')[0] : '',
+          expiryDate: b.expiryDate ? String(b.expiryDate).split('T')[0] : '',
+          purchasePrice: Number(b.purchasePrice || 0),
+          mrp: Number(b.mrp || 0),
+          sellingPrice: Number(b.unitSellingPrice ?? b.sellingPrice ?? 0),
+          initialQuantity: Number(b.initialQuantity || 0),
+          currentStock: Number(b.currentStock || 0),
+          status: String(b.status || 'active').toLowerCase() as Batch['status'],
+          supplierId: b.supplierId,
+          supplierName: b.supplier?.name || b.supplier?.companyName || b.supplierName || batchMeta?.supplierName || 'Unknown',
+          rackLocation: b.rackLocation,
+        };
+      });
 
-      const mappedBatches = (batchesData || []).map((b: any) => ({
-        id: b.id,
-        medicineId: b.productId || b.medicineId,
-        medicineName: b.product?.name || b.medicineName || 'Unknown',
-        batchNumber: b.batchNumber,
-        invoiceNumber: b.invoiceNumber || undefined,
-        invoiceDate: b.invoiceDate ? new Date(b.invoiceDate).toISOString().split('T')[0] : undefined,
-        manufacturingDate: b.manufacturingDate ? String(b.manufacturingDate).split('T')[0] : '',
-        expiryDate: b.expiryDate ? String(b.expiryDate).split('T')[0] : '',
-        purchasePrice: Number(b.purchasePrice || 0),
-        mrp: Number(b.mrp || 0),
-        sellingPrice: Number(b.unitSellingPrice ?? b.sellingPrice ?? 0),
-        initialQuantity: Number(b.initialQuantity || 0),
-        currentStock: Number(b.currentStock || 0),
-        status: String(b.status || 'active').toLowerCase() as Batch['status'],
-        supplierId: b.supplierId,
-        supplierName: b.supplier?.name || b.supplier?.companyName || b.supplierName || 'Unknown',
-        rackLocation: b.rackLocation,
-      }));
+      const apiBatchKeys = new Set(
+        mappedApiBatches.map((b) => `${b.medicineId}__${String(b.batchNumber || '').toLowerCase()}`)
+      );
+      const localOnlyBatches = PharmacyService.getBatches().filter(
+        (b) => b.id.startsWith('bat-') && !apiBatchKeys.has(`${b.medicineId}__${String(b.batchNumber || '').toLowerCase()}`)
+      );
+      const mappedBatches = [...localOnlyBatches, ...mappedApiBatches];
+
+      const mappedApiMeds: Medicine[] = (medsData || []).map((p: any) => {
+        const priceOverride = PharmacyService.getMasterPriceOverride(p.id);
+        const fallbackBatch =
+          (Array.isArray(p.batches) && p.batches[0]) ||
+          mappedBatches.find((b) => b.medicineId === p.id);
+        const pCost =
+          Number(p.purchasePrice || 0) ||
+          Number(priceOverride?.purchasePrice || 0) ||
+          Number(fallbackBatch?.purchasePrice || 0);
+        const pMrp =
+          Number(p.mrp || 0) ||
+          Number(priceOverride?.mrp || 0) ||
+          Number(fallbackBatch?.mrp || 0);
+        const pSell =
+          Number(p.sellingPrice || 0) ||
+          Number(priceOverride?.sellingPrice || 0) ||
+          Number(fallbackBatch?.sellingPrice || fallbackBatch?.unitSellingPrice || 0) ||
+          pMrp;
+        return {
+          id: p.id,
+          name: p.name,
+          genericName: p.generic?.name || p.genericName || 'Unknown',
+          brandName: p.name,
+          barcode: p.barcode,
+          category: p.category?.name || p.category || 'Other',
+          dosageForm: p.dosageForm,
+          strength: p.strength,
+          manufacturer: p.manufacturer?.name || p.manufacturer || 'Unknown',
+          unitOfMeasure: p.unitOfMeasure || 'Strip',
+          packSize: p.packSize || 10,
+          reorderLevel: p.reorderLevel || 20,
+          rackLocation: p.defaultRackLocation || p.rackLocation || 'Unassigned',
+          requiresPrescription: !!p.requiresPrescription,
+          isNarcoticOrSedative: !!p.isNarcoticOrSedative,
+          taxRate: Number(p.vatRate ?? p.taxRate ?? 5),
+          purchasePrice: pCost,
+          mrp: pMrp,
+          sellingPrice: pSell,
+          createdAt: p.createdAt || new Date().toISOString(),
+        };
+      });
+
+      const apiMedNames = new Set(mappedApiMeds.map((m) => m.name.toLowerCase()));
+      const apiMedIds = new Set(mappedApiMeds.map((m) => m.id));
+      const localOnlyMeds = PharmacyService.getMedicines().filter(
+        (m) => m.id.startsWith('med-') && !apiMedIds.has(m.id) && !apiMedNames.has(m.name.toLowerCase())
+      );
+      const mappedMeds = [...localOnlyMeds, ...mappedApiMeds];
 
       const mappedSuppliers = (suppliersData || []).map((s: any) => ({
         ...s,
@@ -108,6 +148,11 @@ export const BatchExpiryView: React.FC<BatchExpiryViewProps> = ({ onDataChanged 
 
   useEffect(() => {
     refreshBatches();
+    return PharmacyService.subscribe(() => {
+      setMedicines(PharmacyService.getMedicines());
+      setBatches(PharmacyService.getBatches());
+      setSuppliers(PharmacyService.getSuppliers());
+    });
   }, []);
 
   const nowTime = new Date().getTime();

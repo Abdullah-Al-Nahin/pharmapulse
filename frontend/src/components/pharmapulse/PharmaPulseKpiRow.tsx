@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { ArrowUpRight, ArrowDownRight, Package, AlertTriangle, ClockAlert, CreditCard } from 'lucide-react';
 import { PharmacyService } from '../../services/pharmacyService';
 
@@ -29,21 +29,24 @@ function generateSparkline(values: number[], width = 160, height = 30): { areaPa
 }
 
 export const PharmaPulseKpiRow: React.FC<PharmaPulseKpiRowProps> = ({ selectedBranchId = 'all' }) => {
+  const [syncVersion, setSyncVersion] = useState(0);
+  useEffect(() => PharmacyService.subscribe(() => setSyncVersion((v) => v + 1)), []);
+
   const kpis = useMemo(() => {
     return PharmacyService.getDashboardKPIs('today', undefined, undefined, selectedBranchId);
-  }, [selectedBranchId]);
+  }, [selectedBranchId, syncVersion]);
 
   const nearExpiryBatches = useMemo(() => {
     return PharmacyService.getTopNearExpiryBatches(10, selectedBranchId);
-  }, [selectedBranchId]);
+  }, [selectedBranchId, syncVersion]);
 
   const lowStockList = useMemo(() => {
     return PharmacyService.getLowStockAlertMedicines(selectedBranchId);
-  }, [selectedBranchId]);
+  }, [selectedBranchId, syncVersion]);
 
   const trendPoints = useMemo(() => {
     return PharmacyService.getSalesVsPurchasesTrend('daily', selectedBranchId);
-  }, [selectedBranchId]);
+  }, [selectedBranchId, syncVersion]);
 
   // Derived metrics
   const salesSparkline = useMemo(() => {
