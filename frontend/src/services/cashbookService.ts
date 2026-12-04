@@ -1,4 +1,4 @@
-import { cashbookApi } from '../lib/api';
+import { cashbookApi, hasBackendCapability } from '../lib/api';
 import { AuditService } from './auditService';
 import { CustomerService } from './customerService';
 import { PharmacyService } from './pharmacyService';
@@ -97,6 +97,9 @@ export class CashbookService {
     if (this.isSyncing) return;
     this.isSyncing = true;
     try {
+      const supportsCashbook = await hasBackendCapability('cashbook');
+      if (!supportsCashbook) return;
+
       const [remoteVouchers, remoteClosings] = await Promise.all([
         cashbookApi.getVouchers().catch(() => null),
         cashbookApi.getDailyClosings().catch(() => null),
@@ -300,14 +303,16 @@ export class CashbookService {
       afterState: { cashbookDate: params.cashbookDate, branchId: resolvedBranch, openingCash: val },
     });
 
-    await cashbookApi
-      .saveOpeningCash({
-        cashbookDate: params.cashbookDate,
-        branchId: resolvedBranch,
-        branchName: params.branchName,
-        openingCash: val,
-      })
-      .catch((e) => console.error('Failed to sync opening cash to backend:', e));
+    if (await hasBackendCapability('cashbook')) {
+      await cashbookApi
+        .saveOpeningCash({
+          cashbookDate: params.cashbookDate,
+          branchId: resolvedBranch,
+          branchName: params.branchName,
+          openingCash: val,
+        })
+        .catch((e) => console.error('Failed to sync opening cash to backend:', e));
+    }
   }
 
   public static async addVoucher(input: {
@@ -502,9 +507,11 @@ export class CashbookService {
       afterState: record,
     });
 
-    await cashbookApi
-      .createVoucher(record)
-      .catch((e) => console.error('Failed to sync cashbook voucher to backend:', e));
+    if (await hasBackendCapability('cashbook')) {
+      await cashbookApi
+        .createVoucher(record)
+        .catch((e) => console.error('Failed to sync cashbook voucher to backend:', e));
+    }
 
     return record;
   }
@@ -530,9 +537,11 @@ export class CashbookService {
       afterState: null,
     });
 
-    await cashbookApi
-      .deleteVoucher(target.id)
-      .catch((e) => console.error('Failed to delete voucher in backend:', e));
+    if (await hasBackendCapability('cashbook')) {
+      await cashbookApi
+        .deleteVoucher(target.id)
+        .catch((e) => console.error('Failed to delete voucher in backend:', e));
+    }
   }
 
   public static async closeDay(
@@ -602,11 +611,20 @@ export class CashbookService {
       afterState: record,
     });
 
-    await cashbookApi
-      .closeDay(record)
-      .catch((e) => console.error('Failed to sync day-end closing to backend:', e));
+    if (await hasBackendCapability('cashbook')) {
+      await cashbookApi
+        .closeDay(record)
+        .catch((e) => console.error('Failed to sync day-end closing to backend:', e));
+    }
 
     return record;
+  }
+
+  public static resetToFactory(): void {
+    this.cache = { vouchers: [], dailyClosings: [] };
+    writeJsonStorage(STORAGE_KEYS.VOUCHERS, []);
+    writeJsonStorage(STORAGE_KEYS.DAILY_CLOSINGS, []);
+    this.emitChange();
   }
 
   public static getBackupMeta(): BackupMeta | null {

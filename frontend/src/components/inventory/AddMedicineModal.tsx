@@ -36,6 +36,14 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
   onSaved,
 }) => {
   const [form, setForm] = useState(createInitialMedicineState);
+  const [addOpeningBatch, setAddOpeningBatch] = useState(false);
+  const [openingBatchNo, setOpeningBatchNo] = useState(() => `BAT-${Math.floor(1000 + Math.random() * 9000)}`);
+  const [openingQty, setOpeningQty] = useState<number>(100);
+  const [openingExpiry, setOpeningExpiry] = useState<string>(() => {
+    const dt = new Date();
+    dt.setFullYear(dt.getFullYear() + 2);
+    return dt.toISOString().split('T')[0];
+  });
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showBarcodeCamera, setShowBarcodeCamera] = useState(false);
@@ -49,6 +57,12 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
       return;
     }
     setErrorMsg(null);
+    setAddOpeningBatch(false);
+    setOpeningBatchNo(`BAT-${Math.floor(1000 + Math.random() * 9000)}`);
+    setOpeningQty(100);
+    const dt = new Date();
+    dt.setFullYear(dt.getFullYear() + 2);
+    setOpeningExpiry(dt.toISOString().split('T')[0]);
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -72,6 +86,20 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
       return;
     }
 
+    if (addOpeningBatch) {
+      if (!openingBatchNo.trim() || !openingExpiry || openingQty <= 0) {
+        setErrorMsg('Please enter a valid Batch #, Opening Quantity (> 0), and future Expiry Date.');
+        return;
+      }
+      const expDate = new Date(openingExpiry);
+      const todayMidnight = new Date();
+      todayMidnight.setHours(0, 0, 0, 0);
+      if (isNaN(expDate.getTime()) || expDate <= todayMidnight) {
+        setErrorMsg('Regulatory Block: Opening batch expiry date must be in the future.');
+        return;
+      }
+    }
+
     setIsSaving(true);
     try {
       const created = await PharmacyService.registerMasterMedicine({
@@ -93,7 +121,47 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
         requiresPrescription: form.requiresPrescription,
       });
 
+      if (addOpeningBatch && created?.id) {
+        const todayIso = new Date().toISOString();
+        const todayDate = todayIso.split('T')[0];
+        const qtyVal = Math.max(1, Number(openingQty) || 1);
+        const costVal = Number(form.purchasePrice) || 0;
+        const mrpVal = Number(form.mrp) || 0;
+        const sellVal = Number(form.sellingPrice) || mrpVal || costVal;
+        await PharmacyService.submitInwardBatch(
+          {
+            productId: created.id,
+            batchNumber: openingBatchNo.trim().toUpperCase(),
+            manufacturingDate: todayIso,
+            expiryDate: new Date(openingExpiry).toISOString(),
+            purchasePrice: costVal,
+            mrp: mrpVal,
+            unitSellingPrice: sellVal,
+            initialQuantity: qtyVal,
+            currentStock: qtyVal,
+            status: 'ACTIVE',
+            rackLocation: created.rackLocation || 'Rack A-01',
+          },
+          {
+            id: `bat-${Date.now()}`,
+            medicineId: created.id,
+            medicineName: created.name,
+            batchNumber: openingBatchNo.trim().toUpperCase(),
+            manufacturingDate: todayDate,
+            expiryDate: openingExpiry,
+            purchasePrice: costVal,
+            mrp: mrpVal,
+            sellingPrice: sellVal,
+            initialQuantity: qtyVal,
+            currentStock: qtyVal,
+            status: 'active',
+            rackLocation: created.rackLocation || 'Rack A-01',
+          }
+        );
+      }
+
       setForm(createInitialMedicineState());
+      setAddOpeningBatch(false);
       if (onSaved) {
         await onSaved(created);
       }
@@ -448,6 +516,66 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                   </span>
                 )}
               </div>
+            </div>
+
+            {/* Optional Opening Stock Batch Toggle */}
+            <div className="sm:col-span-2 bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 rounded-xl p-3 space-y-2.5">
+              <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={addOpeningBatch}
+                    onChange={(e) => setAddOpeningBatch(e.target.checked)}
+                    className="rounded text-emerald-600 focus:ring-emerald-500 accent-emerald-600"
+                  />
+                  <span className="font-bold text-slate-800 dark:text-slate-100">
+                    Also Add Opening Stock Batch Now (স্টক ব্যাচসহ যোগ করুন)
+                  </span>
+                </div>
+                <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                  Optional
+                </span>
+              </label>
+
+              {addOpeningBatch && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-slate-200 dark:border-slate-700">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                      Batch Number *
+                    </label>
+                    <input
+                      type="text"
+                      value={openingBatchNo}
+                      onChange={(e) => setOpeningBatchNo(e.target.value)}
+                      className={inputBaseCls}
+                      placeholder="BAT-1001"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                      Opening Quantity ({form.unitOfMeasure}) *
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={openingQty}
+                      onChange={(e) => setOpeningQty(Math.max(1, parseInt(e.target.value, 10) || 0))}
+                      className={inputBaseCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                      Expiry Date *
+                    </label>
+                    <input
+                      type="date"
+                      value={openingExpiry}
+                      onChange={(e) => setOpeningExpiry(e.target.value)}
+                      className={inputBaseCls}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Requires Prescription */}

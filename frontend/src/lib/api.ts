@@ -14,6 +14,28 @@ const api = axios.create({
   baseURL: resolvedBaseURL,
 });
 
+const backendRootURL = resolvedBaseURL.replace(/\/api\/?$/, '');
+let cachedHealthCapabilitiesPromise: Promise<string[] | null> | null = null;
+
+export async function getBackendCapabilities(): Promise<string[] | null> {
+  if (!cachedHealthCapabilitiesPromise) {
+    cachedHealthCapabilitiesPromise = axios
+      .get(`${backendRootURL}/health`, { timeout: 8000 })
+      .then((res) => (Array.isArray(res.data?.capabilities) ? (res.data.capabilities as string[]) : null))
+      .catch(() => {
+        cachedHealthCapabilitiesPromise = null;
+        return null;
+      });
+  }
+  return cachedHealthCapabilitiesPromise;
+}
+
+export async function hasBackendCapability(capability: string): Promise<boolean> {
+  const caps = await getBackendCapabilities();
+  if (!caps) return false;
+  return caps.includes(capability);
+}
+
 api.interceptors.request.use((config) => {
   if (typeof window !== 'undefined') {
     const token = localStorage.getItem('pharmerp_jwt_token');

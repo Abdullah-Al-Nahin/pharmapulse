@@ -7,7 +7,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { Medicine, Batch, Supplier } from '../../types/pharmacy';
-import { batchApi, supplierApi } from '../../lib/api';
+import { supplierApi } from '../../lib/api';
 import { PharmacyService } from '../../services/pharmacyService';
 import { getCurrentLocale, subscribeLocale, toBanglaDigits } from '../../utils/i18nFormatter';
 import { AuditService } from '../../services/auditService';
@@ -289,35 +289,25 @@ export const InvoiceInwardBatchModal: React.FC<InvoiceInwardBatchModalProps> = (
         createInvoiceRecord: true,
       };
 
-      try {
-        await batchApi.createBatch(payload);
-      } catch (apiErr: any) {
-        // Check if backend rejected due to validation error vs network unreachable
-        const serverErrMsg = apiErr?.response?.data?.error;
-        if (serverErrMsg) {
-          throw new Error(serverErrMsg);
-        }
-        // Offline / local fallback
-        await PharmacyService.addBatch({
-          id: `bat-${Date.now()}`,
-          medicineId: targetMed.id,
-          medicineName: targetMed.name,
-          batchNumber: payload.batchNumber,
-          invoiceNumber: payload.invoiceNumber,
-          invoiceDate: invoiceDate || todayStr,
-          supplierId: supplierIdToUse || undefined,
-          supplierName: supplierNameToUse || undefined,
-          manufacturingDate: manufacturingDate || todayStr,
-          expiryDate,
-          purchasePrice: payload.purchasePrice,
-          mrp: payload.mrp,
-          sellingPrice: payload.unitSellingPrice,
-          initialQuantity: payload.initialQuantity,
-          currentStock: payload.currentStock,
-          status: 'active',
-          rackLocation: payload.rackLocation,
-        });
-      }
+      await PharmacyService.submitInwardBatch(payload, {
+        id: `bat-${Date.now()}`,
+        medicineId: targetMed.id,
+        medicineName: targetMed.name,
+        batchNumber: payload.batchNumber,
+        invoiceNumber: payload.invoiceNumber,
+        invoiceDate: invoiceDate || todayStr,
+        supplierId: supplierIdToUse || undefined,
+        supplierName: supplierNameToUse || undefined,
+        manufacturingDate: manufacturingDate || todayStr,
+        expiryDate,
+        purchasePrice: payload.purchasePrice,
+        mrp: payload.mrp,
+        sellingPrice: payload.unitSellingPrice,
+        initialQuantity: payload.initialQuantity,
+        currentStock: payload.currentStock,
+        status: 'active',
+        rackLocation: payload.rackLocation,
+      });
 
       AuditService.recordAuditLog({
         userId: 'current-user',
