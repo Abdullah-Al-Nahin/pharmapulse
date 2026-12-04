@@ -116,6 +116,32 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
   const [matchedCustomer, setMatchedCustomer] = useState<Customer | null>(selectedCustomer || null);
   const [velocityFilter, setVelocityFilter] = useState<'1D' | '7D' | '1M' | '1Y'>('7D');
   const [showFefoQueue, setShowFefoQueue] = useState<boolean>(!isCompact);
+  const [specialDiscMode, setSpecialDiscMode] = useState<'percent' | 'taka'>('percent');
+  const [specialDiscTakaInput, setSpecialDiscTakaInput] = useState<string>('');
+
+  useEffect(() => {
+    if (specialDiscMode !== 'taka' || subtotal <= 0 || specialDiscTakaInput === '') return;
+    const rawVal = parseFloat(specialDiscTakaInput);
+    const cleanTaka = isNaN(rawVal) ? 0 : Math.max(0, Math.min(subtotal, rawVal));
+    const pct = Number(((cleanTaka / subtotal) * 100).toFixed(4));
+    if (Math.abs(pct - specialDiscPercent) > 0.0001) {
+      onChangeSpecialDiscPercent?.(pct);
+    }
+  }, [subtotal, specialDiscMode, specialDiscTakaInput, specialDiscPercent, onChangeSpecialDiscPercent]);
+
+  const handleSwitchSpecialDiscMode = (mode: 'percent' | 'taka') => {
+    if (mode === specialDiscMode) return;
+    if (mode === 'taka') {
+      setSpecialDiscMode('taka');
+      setSpecialDiscTakaInput(
+        subtotal > 0 && specialDiscPercent > 0
+          ? ((subtotal * specialDiscPercent) / 100).toFixed(2)
+          : ''
+      );
+    } else {
+      setSpecialDiscMode('percent');
+    }
+  };
 
   React.useEffect(() => {
     setShowFefoQueue(!isCompact);
@@ -381,23 +407,48 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
           </div>
           {/* Special Discount Row */}
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <span>Special Discount</span>
               <div className="flex items-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md overflow-hidden shadow-2xs">
                 <input
                   id="checkout-special-disc"
                   type="number"
                   min="0"
-                  max="100"
-                  step="1"
-                  value={specialDiscPercent}
+                  max={specialDiscMode === 'percent' ? '100' : subtotal > 0 ? subtotal : undefined}
+                  step="any"
+                  placeholder="0"
+                  value={
+                    specialDiscMode === 'percent'
+                      ? Number(specialDiscPercent.toFixed(2))
+                      : specialDiscTakaInput
+                  }
                   onChange={(e) => {
-                    const val = parseFloat(e.target.value);
-                    const cleanVal = isNaN(val) ? 0 : Math.max(0, Math.min(100, val));
-                    if (onChangeSpecialDiscPercent) {
-                      onChangeSpecialDiscPercent(cleanVal);
-                    } else if (onToggleSpecialDisc) {
-                      onToggleSpecialDisc();
+                    if (specialDiscMode === 'percent') {
+                      const val = parseFloat(e.target.value);
+                      const cleanVal = isNaN(val) ? 0 : Math.max(0, Math.min(100, val));
+                      if (onChangeSpecialDiscPercent) {
+                        onChangeSpecialDiscPercent(cleanVal);
+                      } else if (onToggleSpecialDisc) {
+                        onToggleSpecialDisc();
+                      }
+                    } else {
+                      const rawStr = e.target.value;
+                      setSpecialDiscTakaInput(rawStr);
+                      const rawVal = parseFloat(rawStr);
+                      const cleanTaka = isNaN(rawVal)
+                        ? 0
+                        : subtotal > 0
+                        ? Math.max(0, Math.min(subtotal, rawVal))
+                        : Math.max(0, rawVal);
+                      const pct =
+                        subtotal > 0
+                          ? Number(((cleanTaka / subtotal) * 100).toFixed(4))
+                          : 0;
+                      if (onChangeSpecialDiscPercent) {
+                        onChangeSpecialDiscPercent(pct);
+                      } else if (onToggleSpecialDisc) {
+                        onToggleSpecialDisc();
+                      }
                     }
                   }}
                   onKeyDown={(e) => {
@@ -416,12 +467,40 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                       document.getElementById('pay-method-cash')?.focus();
                     }
                   }}
-                  className="w-10 px-1 py-0.5 text-center font-mono font-bold text-xs bg-transparent text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  className="w-14 px-1.5 py-0.5 text-center font-mono font-bold text-xs bg-transparent text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 />
-                <span className="px-1.5 py-0.5 text-[10px] font-extrabold bg-emerald-500 text-white select-none">
-                  %
-                </span>
+                <div className="flex items-center border-l border-slate-200 dark:border-slate-700">
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchSpecialDiscMode('percent')}
+                    className={`px-1.5 py-0.5 text-[10px] font-extrabold transition cursor-pointer select-none ${
+                      specialDiscMode === 'percent'
+                        ? 'bg-emerald-500 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    }`}
+                    title="Enter discount in %"
+                  >
+                    %
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchSpecialDiscMode('taka')}
+                    className={`px-1.5 py-0.5 text-[10px] font-extrabold transition cursor-pointer select-none ${
+                      specialDiscMode === 'taka'
+                        ? 'bg-emerald-500 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    }`}
+                    title="Enter discount in Taka (৳) — auto-converts to %"
+                  >
+                    ৳
+                  </button>
+                </div>
               </div>
+              {specialDiscMode === 'taka' && subtotal > 0 && (
+                <span className="text-[10px] font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                  ({specialDiscPercent.toFixed(2)}%)
+                </span>
+              )}
             </div>
             <span className="font-mono text-orange-600 font-semibold">
               - ৳ {discount.toFixed(2)}
