@@ -11,11 +11,13 @@ interface UseBarcodeScannerOptions {
 export function useBarcodeScanner({
   onScan,
   enabled = true,
-  maxIntervalMs = 50,
-  minLength = 3,
+  maxIntervalMs = 100,
+  minLength = 4,
 }: UseBarcodeScannerOptions) {
   const bufferRef = useRef<string>('');
+  const firstTimeRef = useRef<number>(0);
   const lastTimeRef = useRef<number>(0);
+  const idleTimerRef = useRef<number | null>(null);
   const onScanRef = useRef(onScan);
 
   useEffect(() => {
@@ -23,12 +25,55 @@ export function useBarcodeScanner({
   }, [onScan]);
 
   useEffect(() => {
-    if (!enabled) return;
+    const clearIdleTimer = () => {
+      if (idleTimerRef.current !== null) {
+        window.clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+    };
+
+    const resetBuffer = () => {
+      clearIdleTimer();
+      bufferRef.current = '';
+      firstTimeRef.current = 0;
+    };
+
+    if (!enabled) {
+      resetBuffer();
+      return;
+    }
+
+    const emitScan = (rawCode: string) => {
+      const code = rawCode.trim();
+      if (!code) return;
+      const handled = onScanRef.current(code);
+      if (handled !== false) {
+        playScannerBeep('success');
+      } else {
+        playScannerBeep('alert');
+      }
+    };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ignore functional modifier shortcuts (Ctrl, Alt, Meta)
+      // Skip when user or scanner is focused in an editable field (e.g., search omnibox handles its own scans)
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (
+        activeEl &&
+        (activeEl.tagName === 'INPUT' ||
+          activeEl.tagName === 'TEXTAREA' ||
+          activeEl.tagName === 'SELECT' ||
+          activeEl.isContentEditable)
+      ) {
+        resetBuffer();
+        return;
+      }
+
+      // Ignore functional modifier shortcuts (Ctrl, Alt, Meta), but keep buffer for Shift/CapsLock
       if (e.ctrlKey || e.altKey || e.metaKey) {
-        bufferRef.current = '';
+        resetBuffer();
+        return;
+      }
+      if (e.key === 'Shift' || e.key === 'CapsLock') {
         return;
       }
 
@@ -38,45 +83,62 @@ export function useBarcodeScanner({
 
       // Handle Enter (scanner terminating character)
       if (e.key === 'Enter') {
+        clearIdleTimer();
         const scannedCode = bufferRef.current.trim();
-        bufferRef.current = '';
+        const span = firstTimeRef.current > 0 ? now - firstTimeRef.current : 0;
+        const avgInterval = scannedCode.length > 1 ? span / (scannedCode.length - 1) : 0;
+        resetBuffer();
 
-        // If buffer was populated with rapid characters and meets minLength
-        if (scannedCode.length >= minLength) {
-          // Verify it was a rapid burst typical of hardware barcode guns (< 60ms average)
+        if (scannedCode.length >= minLength && avgInterval <= maxIntervalMs) {
           e.preventDefault();
           e.stopPropagation();
-
-          const handled = onScanRef.current(scannedCode);
-          if (handled !== false) {
-            playScannerBeep('success');
-          } else {
-            playScannerBeep('alert');
-          }
+          emitScan(scannedCode);
         }
         return;
       }
 
-      // If user typed too slowly, this is manual human typing, reset buffer
+      // If previous keystroke was too slow, reset buffer to start fresh
       if (timeDiff > maxIntervalMs && bufferRef.current.length > 0) {
-        bufferRef.current = '';
+        resetBuffer();
       }
 
-      // Only accumulate printable single characters
+      // Accumulate printable single characters
       if (e.key.length === 1) {
+        if (bufferRef.current.length === 0) {
+          firstTimeRef.current = now;
+        }
         bufferRef.current += e.key;
 
-        // If buffer is becoming long (> 80 chars) without Enter, clear it
         if (bufferRef.current.length > 80) {
-          bufferRef.current = '';
+          resetBuffer();
+          return;
+        }
+
+        // Idle flush for scanners configured without a trailing Enter key
+        clearIdleTimer();
+        if (bufferRef.current.length >= 6) {
+          idleTimerRef.current = window.setTimeout(() => {
+            idleTimerRef.current = null;
+            const code = bufferRef.current.trim();
+            const endTs = lastTimeRef.current;
+            const span = firstTimeRef.current > 0 ? endTs - firstTimeRef.current : 0;
+            const avgInterval = code.length > 1 ? span / (code.length - 1) : 0;
+            bufferRef.current = '';
+            firstTimeRef.current = 0;
+
+            if (code.length >= 6 && avgInterval <= maxIntervalMs) {
+              emitScan(code);
+            }
+          }, 120);
         }
       } else if (e.key === 'Escape' || e.key === 'Tab') {
-        bufferRef.current = '';
+        resetBuffer();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => {
+      clearIdleTimer();
       window.removeEventListener('keydown', handleKeyDown, true);
     };
   }, [enabled, maxIntervalMs, minLength]);

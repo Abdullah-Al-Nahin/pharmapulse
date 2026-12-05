@@ -92,8 +92,16 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
   onSetSaleUnit,
   onMergeDuplicateGeneric,
 }) => {
-  const { canViewProfits, canViewCosts } = useAuth();
+  const { canViewProfits, canViewCosts, currentUser } = useAuth();
   const [showProfitBreakdown, setShowProfitBreakdown] = useState<boolean>(true);
+  const autoScanTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (autoScanTimerRef.current !== null) {
+        window.clearTimeout(autoScanTimerRef.current);
+      }
+    };
+  }, []);
   const [showGenericComp, setShowGenericComp] = useState<boolean>(true);
   const [locale, setLocaleState] = useState<'en' | 'bn'>(() => getCurrentLocale());
   React.useEffect(() => subscribeLocale((l) => setLocaleState(l)), []);
@@ -237,6 +245,98 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
       })
     : inStockCatalog;
 
+  const triggerBarcodeOrItemAdd = useCallback(
+    (rawQuery: string, exactBarcodeOnly: boolean): boolean => {
+      const q = rawQuery.trim().toLowerCase();
+      if (!q) return false;
+
+      let matched = inStockCatalog.find(
+        (m) =>
+          (m.barcode && String(m.barcode).trim().toLowerCase() === q) ||
+          (m.sku && String(m.sku).trim().toLowerCase() === q)
+      );
+
+      if (!matched && !exactBarcodeOnly) {
+        const currentFiltered = inStockCatalog.filter(
+          (m) =>
+            m.name.toLowerCase().includes(q) ||
+            (m.sub && m.sub.toLowerCase().includes(q)) ||
+            (m.batch && m.batch.toLowerCase().includes(q)) ||
+            (m.barcode && String(m.barcode).toLowerCase().includes(q)) ||
+            (m.sku && String(m.sku).toLowerCase().includes(q))
+        );
+        if (currentFiltered.length > 0) {
+          matched = currentFiltered[0];
+        }
+      }
+
+      if (!matched) {
+        const med = PharmacyService.getMedicines().find(
+          (m) =>
+            (m.barcode && m.barcode.trim().toLowerCase() === q) ||
+            (m.sku && m.sku.trim().toLowerCase() === q) ||
+            (!exactBarcodeOnly && m.name.trim().toLowerCase() === q)
+        );
+        if (med) {
+          const fefo = PharmacyService.getFefoBatchForMedicine(med.id, currentUser?.branchId);
+          if (fefo.batch && fefo.totalStock > 0) {
+            matched = {
+              medicineId: med.id,
+              batchId: fefo.batch.id,
+              name: med.name,
+              sub: med.genericName || 'Formulation Molecule',
+              company: med.manufacturer || 'Approved Pharma',
+              batch: fefo.batch.batchNumber,
+              exp: fefo.batch.expiryDate,
+              price: Number(fefo.batch.sellingPrice) || Number(med.sellingPrice || med.mrp) || 0,
+              purchasePrice: Number(fefo.batch.purchasePrice) || Number(med.purchasePrice) || 0,
+              stock: fefo.totalStock,
+              barcode: med.barcode || med.sku || '',
+              sku: med.sku || '',
+              isUrgent: false,
+              isColdChain: (med.rackLocation || '').toLowerCase().includes('fridge'),
+              storageTemp: med.rackLocation || 'Room Temp',
+              isOphthalmic: (med.dosageForm || '').toLowerCase().includes('drop'),
+              afterOpeningDays: 28,
+              isRxRequired: med.requiresPrescription || false,
+              dosageEn: med.description || '',
+              dosageBn: med.description || '',
+              packSize: med.packSize || 10,
+            };
+          }
+        }
+      }
+
+      if (matched && (Number(matched.stock) || 0) > 0) {
+        onFastAddItem(matched.name, matched.price, matched.batch, matched.exp, matched.isUrgent, {
+          medicineId: (matched as any).medicineId,
+          batchId: (matched as any).batchId,
+          sub: matched.sub,
+          company: matched.company,
+          isColdChain: matched.isColdChain,
+          storageTemp: matched.storageTemp,
+          isOphthalmic: matched.isOphthalmic,
+          afterOpeningDays: matched.afterOpeningDays,
+          isRxRequired: matched.isRxRequired,
+          dosageEn: matched.dosageEn,
+          dosageBn: matched.dosageBn,
+          purchasePrice: (matched as any).purchasePrice,
+          stock: matched.stock,
+          barcode: (matched as any).barcode,
+          packSize: (matched as any).packSize,
+        });
+        playScannerBeep('success');
+        onSearchChange('');
+        onSetShowSearchDropdown(false);
+        searchInputRef.current?.focus();
+        return true;
+      }
+
+      return false;
+    },
+    [inStockCatalog, currentUser?.branchId, onFastAddItem, onSearchChange, onSetShowSearchDropdown, searchInputRef]
+  );
+
   return (
     <div className={`flex flex-col ${isCompact ? 'gap-2.5' : 'gap-4'}`}>
       {/* Keyboard Hotkeys Ribbon (scrollable single-strip on mobile, wrapped on desktop) */}
@@ -332,12 +432,24 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
           <div className={`flex items-center bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 ${isCompact ? 'px-3 py-1.5' : 'px-3.5 py-2.5'} transition-all focus-within:border-emerald-500 focus-within:bg-white dark:focus-within:bg-slate-800`}>
             <Barcode className="w-5 h-5 text-emerald-600 dark:text-emerald-400 mr-2.5 shrink-0" />
             <input
+              id="pos-omnibox-search"
               ref={searchInputRef}
               type="text"
               value={searchQuery}
               onChange={(e) => {
-                onSearchChange(e.target.value);
+                const val = e.target.value;
+                if (autoScanTimerRef.current !== null) {
+                  window.clearTimeout(autoScanTimerRef.current);
+                  autoScanTimerRef.current = null;
+                }
+                onSearchChange(val);
                 onSetShowSearchDropdown(true);
+                if (val.trim().length >= 6) {
+                  autoScanTimerRef.current = window.setTimeout(() => {
+                    autoScanTimerRef.current = null;
+                    triggerBarcodeOrItemAdd(val, true);
+                  }, 80);
+                }
               }}
               onFocus={() => onSetShowSearchDropdown(true)}
               onKeyDown={(e) => {
@@ -358,47 +470,21 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                   e.preventDefault();
                   document.getElementById('hotkey-f2')?.focus();
                 } else if (e.key === 'Escape') {
+                  if (autoScanTimerRef.current !== null) {
+                    window.clearTimeout(autoScanTimerRef.current);
+                    autoScanTimerRef.current = null;
+                  }
                   onSetShowSearchDropdown(false);
                 } else if (e.key === 'Enter') {
-                  const query = searchQuery.trim().toLowerCase();
+                  if (autoScanTimerRef.current !== null) {
+                    window.clearTimeout(autoScanTimerRef.current);
+                    autoScanTimerRef.current = null;
+                  }
+                  const query = searchQuery.trim();
                   if (!query) return;
                   e.preventDefault();
 
-                  // 1. Exact match by barcode or SKU among in-stock items
-                  let matched = inStockCatalog.find(
-                    (m) =>
-                      (m.barcode && m.barcode.toLowerCase() === query) ||
-                      (m.sku && m.sku.toLowerCase() === query)
-                  );
-
-                  // 2. Filtered catalog top item
-                  if (!matched && filteredCatalog.length > 0) {
-                    matched = filteredCatalog[0];
-                  }
-
-                  if (matched && (Number(matched.stock) || 0) > 0) {
-                    onFastAddItem(matched.name, matched.price, matched.batch, matched.exp, matched.isUrgent, {
-                      medicineId: (matched as any).medicineId,
-                      batchId: (matched as any).batchId,
-                      sub: matched.sub,
-                      company: matched.company,
-                      isColdChain: matched.isColdChain,
-                      storageTemp: matched.storageTemp,
-                      isOphthalmic: matched.isOphthalmic,
-                      afterOpeningDays: matched.afterOpeningDays,
-                      isRxRequired: matched.isRxRequired,
-                      dosageEn: matched.dosageEn,
-                      dosageBn: matched.dosageBn,
-                      purchasePrice: (matched as any).purchasePrice,
-                      stock: matched.stock,
-                      barcode: (matched as any).barcode,
-                    });
-                    playScannerBeep('success');
-                    onSearchChange('');
-                    onSetShowSearchDropdown(false);
-                    // Keep focus in search omnibox for consecutive barcode scans
-                    searchInputRef.current?.focus();
-                  } else {
+                  if (!triggerBarcodeOrItemAdd(query, false)) {
                     playScannerBeep('alert');
                     searchInputRef.current?.select();
                   }

@@ -46,6 +46,9 @@ export interface PriceHistoryRecord {
 }
 
 export interface SmartBarcodeItem {
+  medicineId?: string;
+  batchId?: string;
+  packSize?: number;
   barcode: string;
   brandName: string;
   genericName: string;

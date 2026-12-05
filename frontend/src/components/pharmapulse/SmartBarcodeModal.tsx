@@ -56,6 +56,9 @@ export const SmartBarcodeModal: React.FC<SmartBarcodeModalProps> = ({
     const fefoInfo = PharmacyService.getFefoBatchForMedicine(firstMed.id, currentUser?.branchId);
     if (!fefoInfo.batch || fefoInfo.totalStock <= 0) return null;
     return {
+      medicineId: firstMed.id,
+      batchId: fefoInfo.batch.id,
+      packSize: firstMed.packSize || 10,
       barcode: firstMed.barcode || firstMed.sku || 'N/A',
       brandName: firstMed.name,
       genericName: firstMed.genericName || '',
@@ -75,6 +78,8 @@ export const SmartBarcodeModal: React.FC<SmartBarcodeModalProps> = ({
   });
   const [addQty, setAddQty] = useState(1);
   const [showCamera, setShowCamera] = useState(false);
+  const [autoAddOnScan, setAutoAddOnScan] = useState(true);
+  const [lastAutoAddedInfo, setLastAutoAddedInfo] = useState<string | null>(null);
   const [scanStatus, setScanStatus] = useState<'idle' | 'found' | 'not_found'>(() =>
     inStockMedicines.length > 0 ? 'found' : 'idle'
   );
@@ -82,6 +87,7 @@ export const SmartBarcodeModal: React.FC<SmartBarcodeModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      setLastAutoAddedInfo(null);
       setTimeout(() => {
         inputRef.current?.focus();
       }, 100);
@@ -92,22 +98,54 @@ export const SmartBarcodeModal: React.FC<SmartBarcodeModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleScanOrSubmit = (codeToSearch?: string) => {
-    const code = (codeToSearch || barcodeInput).trim();
+  const buildCartItemFromMatched = (item: SmartBarcodeItem, qty: number): PharmaCartItem => ({
+    id: Date.now() + Math.floor(Math.random() * 1000),
+    medicineId: item.medicineId,
+    batchId: item.batchId,
+    packSize: item.packSize,
+    name: item.brandName,
+    sub: `${item.genericName} • ${item.strength}`,
+    company: item.company,
+    batch: item.batch,
+    exp: item.exp,
+    price: item.sellingPrice,
+    purchasePrice: item.purchasePrice,
+    qty,
+    disc: 0,
+    isColdChain: item.isColdChain,
+    storageTemp: item.storageTemp,
+    isOphthalmic: item.isOphthalmic,
+    afterOpeningDays: item.afterOpeningDays,
+    isRxRequired: item.isRxRequired,
+    dosageBn: item.dosageBn,
+    dosageEn: item.dosageEn,
+    barcode: item.barcode,
+    strength: item.strength,
+    stock: item.stock,
+  });
+
+  const handleScanOrSubmit = (codeToSearch?: string, isCommittedScan = false) => {
+    const code = (codeToSearch !== undefined ? codeToSearch : barcodeInput).trim();
     if (!code) return;
 
     const searchLower = code.toLowerCase();
 
-    // 1. Search in real database
+    // 1. Search in real database (exact barcode/SKU priority first)
     const realMedicines = PharmacyService.getMedicines();
-    const matchedMedicine = realMedicines.find(
-      (m) =>
-        (m.barcode && m.barcode.toLowerCase() === searchLower) ||
-        (m.sku && m.sku.toLowerCase() === searchLower) ||
-        (m.name && m.name.toLowerCase().includes(searchLower)) ||
-        (m.genericName && m.genericName.toLowerCase().includes(searchLower)) ||
-        (m.brandName && m.brandName.toLowerCase().includes(searchLower))
-    );
+    const matchedMedicine =
+      realMedicines.find(
+        (m) =>
+          (m.barcode && m.barcode.trim().toLowerCase() === searchLower) ||
+          (m.sku && m.sku.trim().toLowerCase() === searchLower)
+      ) ||
+      (!isCommittedScan
+        ? realMedicines.find(
+            (m) =>
+              (m.name && m.name.toLowerCase().includes(searchLower)) ||
+              (m.genericName && m.genericName.toLowerCase().includes(searchLower)) ||
+              (m.brandName && m.brandName.toLowerCase().includes(searchLower))
+          )
+        : realMedicines.find((m) => m.name && m.name.trim().toLowerCase() === searchLower));
 
     let matched: SmartBarcodeItem | undefined;
 
@@ -117,6 +155,9 @@ export const SmartBarcodeModal: React.FC<SmartBarcodeModalProps> = ({
         currentUser?.branchId
       );
       matched = {
+        medicineId: matchedMedicine.id,
+        batchId: fefoInfo.batch?.id,
+        packSize: matchedMedicine.packSize || 10,
         barcode: matchedMedicine.barcode || matchedMedicine.sku || 'N/A',
         brandName: matchedMedicine.name,
         genericName: matchedMedicine.genericName || '',
@@ -139,11 +180,21 @@ export const SmartBarcodeModal: React.FC<SmartBarcodeModalProps> = ({
       setScannedItem(matched);
       setScanStatus('found');
       if (matched.stock <= 0) {
+        setLastAutoAddedInfo(null);
         playScannerBeep('alert');
       } else {
         playScannerBeep('success');
+        if (isCommittedScan && autoAddOnScan) {
+          onAddToCart(buildCartItemFromMatched(matched, 1));
+          setLastAutoAddedInfo(`Added +1 ${matched.brandName} to cart • Ready for next scan`);
+          setBarcodeInput('');
+          setTimeout(() => inputRef.current?.focus(), 30);
+        } else {
+          setLastAutoAddedInfo(null);
+        }
       }
     } else {
+      setLastAutoAddedInfo(null);
       setScanStatus('not_found');
       playScannerBeep('alert');
     }
@@ -151,31 +202,7 @@ export const SmartBarcodeModal: React.FC<SmartBarcodeModalProps> = ({
 
   const handleConfirmAddToCart = () => {
     if (!scannedItem || scannedItem.stock <= 0) return;
-
-    const cartItem: PharmaCartItem = {
-      id: Date.now(),
-      name: `${scannedItem.brandName} ${scannedItem.strength}`,
-      sub: `${scannedItem.genericName} • ${scannedItem.strength}`,
-      company: scannedItem.company,
-      batch: scannedItem.batch,
-      exp: scannedItem.exp,
-      price: scannedItem.sellingPrice,
-      purchasePrice: scannedItem.purchasePrice,
-      qty: addQty,
-      disc: 0,
-      isColdChain: scannedItem.isColdChain,
-      storageTemp: scannedItem.storageTemp,
-      isOphthalmic: scannedItem.isOphthalmic,
-      afterOpeningDays: scannedItem.afterOpeningDays,
-      isRxRequired: scannedItem.isRxRequired,
-      dosageBn: scannedItem.dosageBn,
-      dosageEn: scannedItem.dosageEn,
-      barcode: scannedItem.barcode,
-      strength: scannedItem.strength,
-      stock: scannedItem.stock,
-    };
-
-    onAddToCart(cartItem);
+    onAddToCart(buildCartItemFromMatched(scannedItem, addQty));
     onClose();
   };
 
@@ -227,21 +254,39 @@ export const SmartBarcodeModal: React.FC<SmartBarcodeModalProps> = ({
                 value={barcodeInput}
                 onChange={(e) => {
                   setBarcodeInput(e.target.value);
-                  handleScanOrSubmit(e.target.value);
+                  handleScanOrSubmit(e.target.value, false);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleScanOrSubmit();
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleScanOrSubmit(barcodeInput, true);
+                  }
                 }}
                 placeholder="বারকোড স্ক্যান করুন অথবা লিখুন (যেমন: 8941100223019)..."
                 className="w-full pl-10 pr-24 py-2.5 rounded-xl border border-emerald-300 dark:border-emerald-800/80 bg-white dark:bg-slate-800 text-sm font-mono text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 shadow-inner"
               />
               <button
-                onClick={() => handleScanOrSubmit()}
+                type="button"
+                onClick={() => handleScanOrSubmit(barcodeInput, true)}
                 className="absolute right-1.5 top-1.5 bottom-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1 shadow-xs"
               >
                 <span>Identify</span>
               </button>
             </div>
+            <button
+              type="button"
+              onClick={() => setAutoAddOnScan((prev) => !prev)}
+              className={`px-2.5 py-2.5 rounded-xl text-[11px] font-bold transition flex items-center gap-1 shrink-0 cursor-pointer border shadow-xs ${
+                autoAddOnScan
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
+                  : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700'
+              }`}
+              title="Automatically add +1 to cart when scanned with Enter or Camera"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Auto-Add +1 on Scan</span>
+            </button>
             <button
               type="button"
               onClick={() => setShowCamera((prev) => !prev)}
@@ -257,6 +302,13 @@ export const SmartBarcodeModal: React.FC<SmartBarcodeModalProps> = ({
             </button>
           </div>
 
+          {lastAutoAddedInfo && (
+            <div className="px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-semibold flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>{lastAutoAddedInfo}</span>
+            </div>
+          )}
+
           {showCamera && (
             <CameraBarcodeScanner
               isOpen={isOpen && showCamera}
@@ -264,7 +316,7 @@ export const SmartBarcodeModal: React.FC<SmartBarcodeModalProps> = ({
               onDetected={(code) => {
                 setShowCamera(false);
                 setBarcodeInput(code);
-                handleScanOrSubmit(code);
+                handleScanOrSubmit(code, true);
               }}
             />
           )}

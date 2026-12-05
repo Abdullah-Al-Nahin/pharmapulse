@@ -77,8 +77,7 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
     setForm((prev) => ({ ...prev, barcode: `890${randomDigits.slice(0, 10)}` }));
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async () => {
     setErrorMsg(null);
 
     if (!form.name.trim() || !form.genericName.trim()) {
@@ -207,7 +206,12 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
 
         {/* Form Body */}
         <form
-          onSubmit={handleSubmit}
+          onSubmit={(e) => e.preventDefault()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.target as HTMLElement)?.tagName !== 'BUTTON') {
+              e.preventDefault();
+            }
+          }}
           className="p-5 space-y-4 overflow-y-auto text-xs text-slate-900 dark:text-slate-100"
         >
           {errorMsg && (
@@ -503,6 +507,12 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                 placeholder="Scan with barcode gun or type EAN-13 / GTIN code..."
                 value={form.barcode}
                 onChange={(e) => setForm({ ...form, barcode: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }
+                }}
                 className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-emerald-400 dark:border-emerald-700 rounded-lg text-xs font-mono font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] text-slate-600 dark:text-slate-300">
@@ -604,7 +614,8 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
               Cancel
             </button>
             <button
-              type="submit"
+              type="button"
+              onClick={handleSave}
               disabled={isSaving}
               className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg font-bold shadow-xs cursor-pointer transition"
             >

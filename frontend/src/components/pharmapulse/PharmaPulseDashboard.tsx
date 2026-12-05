@@ -198,6 +198,8 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
 
   // Active Cart State featuring cold chain, 28-day open expiry, and Rx metadata
   const [cart, setCart] = useState<PharmaCartItem[]>([]);
+  const cartRef = useRef<PharmaCartItem[]>(cart);
+  cartRef.current = cart;
 
   // Prescribing Doctor & Bengali Thermal Receipt State
   const [selectedDoctor, setSelectedDoctor] = useState<DoctorInfo | null>(REGISTERED_DOCTORS[0]);
@@ -468,66 +470,96 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
     isUrgent: boolean = false,
     extra?: Partial<PharmaCartItem>
   ) => {
-    const existing = cart.find((i) => i.name.toLowerCase().includes(name.toLowerCase()));
+    const cleanName = name.trim().toLowerCase();
+    const cleanBarcode = extra?.barcode?.trim().toLowerCase();
+    const currentCart = cartRef.current;
+
+    const existing = currentCart.find(
+      (i) =>
+        (extra?.medicineId && i.medicineId === extra.medicineId) ||
+        (cleanBarcode && i.barcode && i.barcode.trim().toLowerCase() === cleanBarcode) ||
+        i.name.trim().toLowerCase() === cleanName
+    );
+
+    const allMeds = PharmacyService.getMedicines();
+    const matchedMed = extra?.medicineId
+      ? allMeds.find((m) => m.id === extra.medicineId)
+      : allMeds.find(
+          (m) =>
+            (cleanBarcode && m.barcode && m.barcode.trim().toLowerCase() === cleanBarcode) ||
+            m.name.trim().toLowerCase() === cleanName ||
+            m.name.toLowerCase().includes(cleanName) ||
+            cleanName.includes(m.name.toLowerCase())
+        );
+
+    const medId = extra?.medicineId || existing?.medicineId || matchedMed?.id;
+    const fefoResult = medId
+      ? PharmacyService.getFefoBatchForMedicine(medId, currentUser?.branchId)
+      : null;
+    const resolvedBatch = fefoResult?.batch || null;
+    const availableStock = resolvedBatch
+      ? fefoResult?.totalStock ?? resolvedBatch.currentStock ?? 0
+      : extra?.stock ?? existing?.stock ?? 0;
+
     if (existing) {
-      handleUpdateQty(existing.id, 1);
-      addToast(`Incremented quantity for ${name}`, 'info');
-    } else {
-      const allMeds = PharmacyService.getMedicines();
-      const matchedMed = extra?.medicineId
-        ? allMeds.find((m) => m.id === extra.medicineId)
-        : allMeds.find(
-            (m) =>
-              m.name.toLowerCase() === name.toLowerCase() ||
-              m.name.toLowerCase().includes(name.toLowerCase()) ||
-              name.toLowerCase().includes(m.name.toLowerCase())
-          );
-
-      const medId = extra?.medicineId || matchedMed?.id;
-      const fefoResult = medId
-        ? PharmacyService.getFefoBatchForMedicine(medId, currentUser?.branchId)
-        : null;
-      const resolvedBatch = fefoResult?.batch || null;
-      const availableStock = resolvedBatch
-        ? fefoResult?.totalStock ?? resolvedBatch.currentStock ?? 0
-        : extra?.stock ?? 0;
-
-      if ((!resolvedBatch && !extra?.batchId) || availableStock <= 0) {
-        addToast(`"${name}" is out of stock — no active inventory batch available`, 'error');
+      const maxStock = existing.stock && existing.stock > 0 ? existing.stock : availableStock;
+      const nextQty = existing.qty + 1;
+      if (maxStock > 0 && nextQty > maxStock) {
+        addToast(`Cannot exceed available stock (${maxStock} units) for ${existing.name}`, 'error');
         return;
       }
-
-      const newItem: PharmaCartItem = {
-        id: Date.now(),
-        name,
-        sub: extra?.sub || matchedMed?.genericName || 'Formulation Molecule',
-        company: extra?.company || matchedMed?.manufacturer || 'Approved Pharma',
-        batch: resolvedBatch?.batchNumber || batch || '',
-        exp: resolvedBatch?.expiryDate || exp || '',
-        price: resolvedBatch ? Number(resolvedBatch.sellingPrice) || price : price,
-        qty: 1,
-        disc: 0,
-        isUrgent,
-        isColdChain: extra?.isColdChain,
-        storageTemp: extra?.storageTemp,
-        isOphthalmic: extra?.isOphthalmic,
-        afterOpeningDays: extra?.afterOpeningDays,
-        isRxRequired: extra?.isRxRequired,
-        dosageEn: extra?.dosageEn,
-        dosageBn: extra?.dosageBn,
-        medicineId: medId,
-        batchId: extra?.batchId || resolvedBatch?.id,
-        purchasePrice:
-          extra?.purchasePrice ??
-          (resolvedBatch ? Number(resolvedBatch.purchasePrice) : matchedMed?.purchasePrice) ??
-          0,
-        stock: availableStock,
-        barcode: extra?.barcode,
-        packSize: extra?.packSize ?? matchedMed?.packSize ?? 10,
-      };
-      setCart((prev) => [...prev, newItem]);
-      addToast(`Added ${name} to active cart`, 'success');
+      const nextCart = currentCart.map((item) =>
+        item.id === existing.id
+          ? {
+              ...item,
+              qty: nextQty,
+              ...(maxStock > 0 ? { stock: maxStock } : {}),
+            }
+          : item
+      );
+      cartRef.current = nextCart;
+      setCart(nextCart);
+      addToast(`${existing.name} — Qty: ${nextQty}`, 'info');
+      return;
     }
+
+    if ((!resolvedBatch && !extra?.batchId) || availableStock <= 0) {
+      addToast(`"${name}" is out of stock — no active inventory batch available`, 'error');
+      return;
+    }
+
+    const newItem: PharmaCartItem = {
+      id: Date.now() + Math.floor(Math.random() * 1000),
+      name,
+      sub: extra?.sub || matchedMed?.genericName || 'Formulation Molecule',
+      company: extra?.company || matchedMed?.manufacturer || 'Approved Pharma',
+      batch: resolvedBatch?.batchNumber || batch || '',
+      exp: resolvedBatch?.expiryDate || exp || '',
+      price: resolvedBatch ? Number(resolvedBatch.sellingPrice) || price : price,
+      qty: 1,
+      disc: 0,
+      isUrgent,
+      isColdChain: extra?.isColdChain,
+      storageTemp: extra?.storageTemp,
+      isOphthalmic: extra?.isOphthalmic,
+      afterOpeningDays: extra?.afterOpeningDays,
+      isRxRequired: extra?.isRxRequired,
+      dosageEn: extra?.dosageEn,
+      dosageBn: extra?.dosageBn,
+      medicineId: medId,
+      batchId: extra?.batchId || resolvedBatch?.id,
+      purchasePrice:
+        extra?.purchasePrice ??
+        (resolvedBatch ? Number(resolvedBatch.purchasePrice) : matchedMed?.purchasePrice) ??
+        0,
+      stock: availableStock,
+      barcode: extra?.barcode || matchedMed?.barcode,
+      packSize: extra?.packSize ?? matchedMed?.packSize ?? 10,
+    };
+    const nextCart = [...currentCart, newItem];
+    cartRef.current = nextCart;
+    setCart(nextCart);
+    addToast(`Added ${name} (Qty: 1)`, 'success');
   };
 
   const handleSwitchAlternative = (alt: AlternativeDrug) => {
@@ -639,13 +671,35 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
 
   // Feature ① Smart Barcode item added handler
   const handleAddFromSmartBarcode = (item: PharmaCartItem) => {
-    const existing = cart.find((i) => i.name.toLowerCase().trim() === item.name.toLowerCase().trim());
+    const cleanName = item.name.toLowerCase().trim();
+    const cleanBarcode = item.barcode?.trim().toLowerCase();
+    const currentCart = cartRef.current;
+    const existing = currentCart.find(
+      (i) =>
+        (item.medicineId && i.medicineId === item.medicineId) ||
+        (cleanBarcode && i.barcode && i.barcode.trim().toLowerCase() === cleanBarcode) ||
+        i.name.toLowerCase().trim() === cleanName
+    );
+    const deltaQty = Math.max(1, item.qty || 1);
+
     if (existing) {
-      handleUpdateQty(existing.id, item.qty || 1);
-      addToast(`Smart Barcode: Incremented qty for ${item.name}`, 'info');
+      const maxStock = existing.stock && existing.stock > 0 ? existing.stock : item.stock || 0;
+      const nextQty = existing.qty + deltaQty;
+      if (maxStock > 0 && nextQty > maxStock) {
+        addToast(`Cannot exceed available stock (${maxStock} units) for ${existing.name}`, 'error');
+        return;
+      }
+      const nextCart = currentCart.map((c) =>
+        c.id === existing.id ? { ...c, qty: nextQty, ...(maxStock > 0 ? { stock: maxStock } : {}) } : c
+      );
+      cartRef.current = nextCart;
+      setCart(nextCart);
+      addToast(`${existing.name} — Qty: ${nextQty}`, 'info');
     } else {
-      setCart((prev) => [...prev, item]);
-      addToast(`Smart Barcode: ${item.name} (${item.batch}) added to cart`, 'success');
+      const nextCart = [...currentCart, item];
+      cartRef.current = nextCart;
+      setCart(nextCart);
+      addToast(`Added ${item.name} (Qty: ${deltaQty})`, 'success');
     }
   };
 
@@ -1083,18 +1137,28 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
 
   // Global Hardware Barcode Gun Wedge Listener (HID Scanner support)
   useBarcodeScanner({
-    enabled: activeTab === 'pos' && !isF10ModalOpen && !isThermalModalOpen && !isRxWarningModalOpen && !isSmartBarcodeModalOpen,
+    enabled:
+      activeTab === 'pos' &&
+      !isF10ModalOpen &&
+      !isThermalModalOpen &&
+      !isRxWarningModalOpen &&
+      !isSmartBarcodeModalOpen &&
+      !isHeldOrdersModalOpen &&
+      !isCommandPaletteOpen &&
+      !substituteTargetItem &&
+      !isAnomalyModalOpen &&
+      !isPriceHistoryModalOpen,
     onScan: (scannedCode) => {
       const code = scannedCode.trim().toLowerCase();
       if (!code) return false;
 
       // 1. Search live medicines & FEFO batches
       const liveMeds = PharmacyService.getMedicines();
-      let matched = liveMeds.find(
+      const matched = liveMeds.find(
         (m) =>
-          (m.barcode && m.barcode.toLowerCase() === code) ||
-          (m.sku && m.sku.toLowerCase() === code) ||
-          (m.name && m.name.toLowerCase() === code)
+          (m.barcode && m.barcode.trim().toLowerCase() === code) ||
+          (m.sku && m.sku.trim().toLowerCase() === code) ||
+          (m.name && m.name.trim().toLowerCase() === code)
       );
 
       let itemToAdd: any = null;
@@ -1124,6 +1188,7 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
             purchasePrice: Number(fefo.batch.purchasePrice) || matched.purchasePrice || 0,
             stock: fefo.totalStock,
             barcode: matched.barcode || matched.sku || code,
+            packSize: matched.packSize || 10,
           },
         };
       }
@@ -1137,7 +1202,6 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
           itemToAdd.isUrgent,
           itemToAdd.extra
         );
-        addToast(`Scanned: ${itemToAdd.name} [${scannedCode}]`, 'success');
         setSearchQuery('');
         setShowSearchDropdown(false);
         searchInputRef.current?.focus();
