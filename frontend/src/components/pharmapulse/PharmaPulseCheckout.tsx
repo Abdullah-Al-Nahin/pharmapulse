@@ -118,9 +118,14 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
   const [showFefoQueue, setShowFefoQueue] = useState<boolean>(!isCompact);
   const [specialDiscMode, setSpecialDiscMode] = useState<'percent' | 'taka'>('percent');
   const [specialDiscTakaInput, setSpecialDiscTakaInput] = useState<string>('');
+  const lastSyncedSubtotalRef = React.useRef<number>(subtotal);
 
   useEffect(() => {
-    if (specialDiscMode !== 'taka' || subtotal <= 0 || specialDiscTakaInput === '') return;
+    const subtotalChanged = Math.abs(subtotal - lastSyncedSubtotalRef.current) > 0.0001;
+    lastSyncedSubtotalRef.current = subtotal;
+    if (!subtotalChanged || specialDiscMode !== 'taka' || subtotal <= 0 || specialDiscTakaInput === '') {
+      return;
+    }
     const rawVal = parseFloat(specialDiscTakaInput);
     const cleanTaka = isNaN(rawVal) ? 0 : Math.max(0, Math.min(subtotal, rawVal));
     const pct = Number(((cleanTaka / subtotal) * 100).toFixed(4));
