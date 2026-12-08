@@ -1,8 +1,9 @@
 # PharmaPulse — Pharmacy Operations ERP & POS System
 
-**Live Deployment:** [https://pharmapulse-pi.vercel.app](https://pharmapulse-pi.vercel.app)
+**Live Deployment:** [https://pharmapulse-pi.vercel.app](https://pharmapulse-pi.vercel.app)  
+**Engineering Case Study:** [Quantum Software Labs — PharmaPulse ERP & POS](https://quantumsoftwarelabs.dev/work/pharmapulse-erp-pos)
 
-**PharmaPulse** is a full-stack enterprise **Pharmacy Operations ERP and Point-of-Sale (POS)** monorepo engineered for real-time medicine inventory control, **FEFO (First-Expired, First-Out)** batch tracking, spreadsheet-speed purchase inward, and supplier payable management.
+**PharmaPulse** is a full-stack enterprise **Pharmacy Operations ERP and Point-of-Sale (POS)** monorepo engineered by **[Quantum Software Labs](https://quantumsoftwarelabs.dev)** for real-time medicine inventory control, **FEFO (First-Expired, First-Out)** batch tracking, spreadsheet-speed purchase inward, and supplier payable management.
 
 ---
 
@@ -38,6 +39,6 @@ npm run dev:frontend
 
 ---
 
-## Author
+## Engineering & Studio
 
-Built by **[Abdullah Al Nahin](https://github.com/Abdullah-Al-Nahin)** — [Portfolio](https://abdullah-al-nahin.github.io)
+Architected by **[Abdullah Al Nahin](https://quantumsoftwarelabs.dev/team/abdullah-al-nahin)** at **[Quantum Software Labs](https://quantumsoftwarelabs.dev)** — Custom Enterprise Software, AI Automation & Cloud Systems Studio ([Portfolio](https://abdullah-al-nahin.github.io)).
