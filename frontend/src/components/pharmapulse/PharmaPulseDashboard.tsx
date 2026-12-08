@@ -42,68 +42,106 @@ import { useBarcodeScanner } from '../../hooks/useBarcodeScanner';
 import { extractGenericKey, buildWhatsAppReceiptUrl } from '../../utils/posClinicalAndShare';
 import type { PaletteQuickAction } from '../common/CommandPaletteModal';
 
+const CHUNK_RELOAD_KEY = 'pharmapulse_chunk_reload_ts';
+
+function isChunkLoadError(err: unknown): boolean {
+  const msg = String((err as any)?.message || err || '');
+  return /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk|MIME type/i.test(
+    msg
+  );
+}
+
+function reloadForNewDeploymentOnce(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const lastReload = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0');
+    if (Date.now() - lastReload > 10000) {
+      sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+      window.location.reload();
+      return true;
+    }
+  } catch {
+    window.location.reload();
+    return true;
+  }
+  return false;
+}
+
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  importer: () => Promise<{ default: T }>
+) {
+  return lazy(() =>
+    importer().catch((err) => {
+      if (isChunkLoadError(err) && reloadForNewDeploymentOnce()) {
+        return new Promise<{ default: T }>(() => {});
+      }
+      throw err;
+    })
+  );
+}
+
 // Lazy-load secondary modules & modals so initial POS load stays lightweight on both Mobile & PC
-const PharmaPulseKpiRow = lazy(() =>
+const PharmaPulseKpiRow = lazyWithRetry(() =>
   import('./PharmaPulseKpiRow').then((m) => ({ default: m.PharmaPulseKpiRow }))
 );
-const SmartBarcodeModal = lazy(() =>
+const SmartBarcodeModal = lazyWithRetry(() =>
   import('./SmartBarcodeModal').then((m) => ({ default: m.SmartBarcodeModal }))
 );
-const PriceHistoryModal = lazy(() =>
+const PriceHistoryModal = lazyWithRetry(() =>
   import('./PriceHistoryModal').then((m) => ({ default: m.PriceHistoryModal }))
 );
-const PharmacyCommandCenter = lazy(() =>
+const PharmacyCommandCenter = lazyWithRetry(() =>
   import('./PharmacyCommandCenter').then((m) => ({ default: m.PharmacyCommandCenter }))
 );
-const InventoryView = lazy(() =>
+const InventoryView = lazyWithRetry(() =>
   import('../inventory/InventoryView').then((m) => ({ default: m.InventoryView }))
 );
-const PrescriptionView = lazy(() =>
+const PrescriptionView = lazyWithRetry(() =>
   import('../prescriptions/PrescriptionView').then((m) => ({ default: m.PrescriptionView }))
 );
-const PurchaseOrdersView = lazy(() =>
+const PurchaseOrdersView = lazyWithRetry(() =>
   import('../purchases/PurchaseOrdersView').then((m) => ({ default: m.PurchaseOrdersView }))
 );
-const AccountingAnalyticsView = lazy(() =>
+const AccountingAnalyticsView = lazyWithRetry(() =>
   import('../accounting/AccountingAnalyticsView').then((m) => ({ default: m.AccountingAnalyticsView }))
 );
-const DashboardView = lazy(() =>
+const DashboardView = lazyWithRetry(() =>
   import('../dashboard/DashboardView').then((m) => ({ default: m.DashboardView }))
 );
-const RoleManagementView = lazy(() =>
+const RoleManagementView = lazyWithRetry(() =>
   import('../rbac/RoleManagementView').then((m) => ({ default: m.RoleManagementView }))
 );
-const SalesReturnView = lazy(() =>
+const SalesReturnView = lazyWithRetry(() =>
   import('../returns/SalesReturnView').then((m) => ({ default: m.SalesReturnView }))
 );
-const CustomerManagementView = lazy(() =>
+const CustomerManagementView = lazyWithRetry(() =>
   import('../customers/CustomerManagementView').then((m) => ({ default: m.CustomerManagementView }))
 );
-const StockAdjustmentAuditView = lazy(() =>
+const StockAdjustmentAuditView = lazyWithRetry(() =>
   import('../inventory/StockAdjustmentAuditView').then((m) => ({ default: m.StockAdjustmentAuditView }))
 );
-const BatchExpiryView = lazy(() =>
+const BatchExpiryView = lazyWithRetry(() =>
   import('../batches/BatchExpiryView').then((m) => ({ default: m.BatchExpiryView }))
 );
-const MultiBranchHub = lazy(() =>
+const MultiBranchHub = lazyWithRetry(() =>
   import('../branches/MultiBranchHub').then((m) => ({ default: m.MultiBranchHub }))
 );
-const ExecutiveDashboardView = lazy(() =>
+const ExecutiveDashboardView = lazyWithRetry(() =>
   import('../executive/ExecutiveDashboardView').then((m) => ({ default: m.ExecutiveDashboardView }))
 );
-const InvoiceSalesCashLedgerView = lazy(() =>
+const InvoiceSalesCashLedgerView = lazyWithRetry(() =>
   import('../sales/InvoiceSalesCashLedgerView').then((m) => ({ default: m.InvoiceSalesCashLedgerView }))
 );
-const DailyCashbookExpensesView = lazy(() =>
+const DailyCashbookExpensesView = lazyWithRetry(() =>
   import('../sales/DailyCashbookExpensesView').then((m) => ({ default: m.DailyCashbookExpensesView }))
 );
-const InventoryAnomalyModal = lazy(() =>
+const InventoryAnomalyModal = lazyWithRetry(() =>
   import('../inventory/InventoryAnomalyModal').then((m) => ({ default: m.InventoryAnomalyModal }))
 );
-const DatabaseControlView = lazy(() =>
+const DatabaseControlView = lazyWithRetry(() =>
   import('../admin/DatabaseControlView').then((m) => ({ default: m.DatabaseControlView }))
 );
-const CommandPaletteModal = lazy(() =>
+const CommandPaletteModal = lazyWithRetry(() =>
   import('../common/CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal }))
 );
 
@@ -133,20 +171,27 @@ interface TabErrorBoundaryProps {
 
 interface TabErrorBoundaryState {
   hasError: boolean;
+  isChunkError: boolean;
 }
 
 class TabErrorBoundary extends Component<TabErrorBoundaryProps, TabErrorBoundaryState> {
-  public state: TabErrorBoundaryState = { hasError: false };
+  public state: TabErrorBoundaryState = { hasError: false, isChunkError: false };
   declare props: Readonly<TabErrorBoundaryProps>;
   declare setState: Component<TabErrorBoundaryProps, TabErrorBoundaryState>['setState'];
 
-  static getDerivedStateFromError(): TabErrorBoundaryState {
-    return { hasError: true };
+  static getDerivedStateFromError(error: unknown): TabErrorBoundaryState {
+    return { hasError: true, isChunkError: isChunkLoadError(error) };
+  }
+
+  componentDidCatch(error: unknown) {
+    if (isChunkLoadError(error)) {
+      reloadForNewDeploymentOnce();
+    }
   }
 
   componentDidUpdate(prevProps: TabErrorBoundaryProps) {
     if (prevProps.tabId !== this.props.tabId && this.state.hasError) {
-      this.setState({ hasError: false });
+      this.setState({ hasError: false, isChunkError: false });
     }
   }
 
@@ -155,13 +200,21 @@ class TabErrorBoundary extends Component<TabErrorBoundaryProps, TabErrorBoundary
       return (
         <div className="p-6 rounded-2xl bg-white dark:bg-[#161b26] border border-slate-200 dark:border-slate-800 shadow-xs text-center space-y-3">
           <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
-            This module encountered a temporary display issue.
+            {this.state.isChunkError
+              ? 'A newer version of PharmaPulse was deployed. Reloading workspace...'
+              : 'This module encountered a temporary display issue.'}
           </p>
           <button
-            onClick={() => this.setState({ hasError: false })}
+            onClick={() => {
+              if (this.state.isChunkError) {
+                window.location.reload();
+              } else {
+                this.setState({ hasError: false, isChunkError: false });
+              }
+            }}
             className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer"
           >
-            Reload Module
+            {this.state.isChunkError ? 'Refresh App' : 'Reload Module'}
           </button>
         </div>
       );
