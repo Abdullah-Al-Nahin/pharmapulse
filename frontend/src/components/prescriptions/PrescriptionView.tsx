@@ -14,7 +14,20 @@ import {
 } from 'lucide-react';
 import { Prescription, PrescriptionMedication } from '../../types/pharmacy';
 import { PharmacyService } from '../../services/pharmacyService';
-import { REGISTERED_DOCTORS } from '../pharmapulse/PharmaPulseModals';
+
+const createEmptyRxState = (): Partial<Prescription> => ({
+  prescriptionNumber: `RX-${Math.floor(10000 + Math.random() * 90000)}`,
+  patientName: '',
+  patientAge: 30,
+  patientGender: 'Male',
+  patientPhone: '',
+  doctorName: '',
+  doctorRegNumber: '',
+  clinicHospital: '',
+  diagnosis: '',
+  date: new Date().toISOString().split('T')[0],
+  notes: '',
+});
 
 interface PrescriptionViewProps {
   onDispenseRxInPOS: (rx: Prescription) => void;
@@ -28,19 +41,7 @@ export const PrescriptionView: React.FC<PrescriptionViewProps> = ({ onDispenseRx
 
   // Add Prescription Modal
   const [showAddModal, setShowAddModal] = useState(false);
-  const [newRx, setNewRx] = useState<Partial<Prescription>>({
-    prescriptionNumber: `RX-${Math.floor(10000 + Math.random() * 90000)}`,
-    patientName: '',
-    patientAge: 30,
-    patientGender: 'Male',
-    patientPhone: '',
-    doctorName: '',
-    doctorRegNumber: '',
-    clinicHospital: '',
-    diagnosis: '',
-    date: new Date().toISOString().split('T')[0],
-    notes: ''
-  });
+  const [newRx, setNewRx] = useState<Partial<Prescription>>(createEmptyRxState);
 
   const [rxMeds, setRxMeds] = useState<PrescriptionMedication[]>([
     { medicineName: '', dosage: '1 tab daily', frequency: '1-0-1', duration: '5 days', quantity: 1, dispensed: false }
@@ -61,7 +62,7 @@ export const PrescriptionView: React.FC<PrescriptionViewProps> = ({ onDispenseRx
 
   const handleSavePrescription = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newRx.patientName || !newRx.doctorName) {
+    if (!newRx.patientName?.trim() || !newRx.doctorName?.trim()) {
       alert('Please fill out patient name and doctor name.');
       return;
     }
@@ -69,14 +70,14 @@ export const PrescriptionView: React.FC<PrescriptionViewProps> = ({ onDispenseRx
     const rx: Prescription = {
       id: `rx-${Date.now()}`,
       prescriptionNumber: newRx.prescriptionNumber || `RX-${Math.floor(10000 + Math.random() * 90000)}`,
-      patientName: newRx.patientName,
+      patientName: newRx.patientName.trim(),
       patientAge: Number(newRx.patientAge) || 30,
       patientGender: (newRx.patientGender as any) || 'Male',
-      patientPhone: newRx.patientPhone || '',
-      doctorName: newRx.doctorName,
-      doctorRegNumber: newRx.doctorRegNumber || 'BMDC-GEN-TEMP',
-      clinicHospital: newRx.clinicHospital || 'Hospital Dispensary',
-      diagnosis: newRx.diagnosis || 'Clinical evaluation',
+      patientPhone: newRx.patientPhone?.trim() || '',
+      doctorName: newRx.doctorName.trim(),
+      doctorRegNumber: newRx.doctorRegNumber?.trim() || '',
+      clinicHospital: newRx.clinicHospital?.trim() || '',
+      diagnosis: newRx.diagnosis?.trim() || 'Clinical evaluation',
       date: newRx.date || new Date().toISOString().split('T')[0],
       medications: rxMeds.filter(m => m.medicineName.trim().length > 0),
       status: 'pending',
@@ -85,6 +86,10 @@ export const PrescriptionView: React.FC<PrescriptionViewProps> = ({ onDispenseRx
 
     PharmacyService.addPrescription(rx);
     refreshList();
+    setNewRx(createEmptyRxState());
+    setRxMeds([
+      { medicineName: '', dosage: '1 tab daily', frequency: '1-0-1', duration: '5 days', quantity: 1, dispensed: false }
+    ]);
     setShowAddModal(false);
   };
 
@@ -253,12 +258,16 @@ export const PrescriptionView: React.FC<PrescriptionViewProps> = ({ onDispenseRx
                   <div className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
                     <Stethoscope className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     <span>{rx.doctorName}</span>
-                    <span className="text-[10px] text-slate-400 font-mono">({rx.doctorRegNumber})</span>
+                    {rx.doctorRegNumber && (
+                      <span className="text-[10px] text-slate-400 font-mono">({rx.doctorRegNumber})</span>
+                    )}
                   </div>
-                  <div className="flex items-center gap-1.5 text-slate-500 text-[11px] dark:text-slate-400">
-                    <Building2 className="w-3 h-3 text-slate-400" />
-                    <span>{rx.clinicHospital}</span>
-                  </div>
+                  {rx.clinicHospital && (
+                    <div className="flex items-center gap-1.5 text-slate-500 text-[11px] dark:text-slate-400">
+                      <Building2 className="w-3 h-3 text-slate-400" />
+                      <span>{rx.clinicHospital}</span>
+                    </div>
+                  )}
                   {rx.diagnosis && (
                     <div className="pt-1 text-[11px] text-slate-700 font-medium dark:text-slate-200">
                       Diagnosis: <span className="italic font-normal">{rx.diagnosis}</span>
@@ -378,35 +387,12 @@ export const PrescriptionView: React.FC<PrescriptionViewProps> = ({ onDispenseRx
 
               {/* Doctor Details */}
               <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
-                <div className="col-span-2">
-                  <label className="font-bold text-slate-700 dark:text-slate-200">Quick Select Registered Doctor (BMDC)</label>
-                  <select
-                    onChange={(e) => {
-                      const doc = REGISTERED_DOCTORS.find(d => d.id === e.target.value);
-                      if (doc) {
-                        setNewRx({
-                          ...newRx,
-                          doctorName: doc.name,
-                          doctorRegNumber: doc.bmdcReg,
-                          clinicHospital: doc.hospital,
-                        });
-                      }
-                    }}
-                    className="w-full mt-1 px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-medium text-slate-800 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                  >
-                    <option value="">-- Select Registered Doctor or Fill Below --</option>
-                    {REGISTERED_DOCTORS.map(d => (
-                      <option key={d.id} value={d.id}>{d.name} ({d.bmdcReg}) • {d.hospital}</option>
-                    ))}
-                  </select>
-                </div>
-
                 <div>
                   <label className="font-bold text-slate-700 dark:text-slate-200">Prescribing Doctor *</label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Prof. Dr. Mahbubur Rahman"
+                    placeholder="Enter doctor's full name"
                     value={newRx.doctorName}
                     onChange={(e) => setNewRx({ ...newRx, doctorName: e.target.value })}
                     className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-xs dark:border-slate-700 bg-white dark:bg-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-slate-900 dark:text-slate-100"
@@ -416,7 +402,7 @@ export const PrescriptionView: React.FC<PrescriptionViewProps> = ({ onDispenseRx
                   <label className="font-bold text-slate-700 dark:text-slate-200">BMDC Registration #</label>
                   <input
                     type="text"
-                    placeholder="e.g. BMDC-A-42109"
+                    placeholder="Optional BMDC Reg #"
                     value={newRx.doctorRegNumber}
                     onChange={(e) => setNewRx({ ...newRx, doctorRegNumber: e.target.value })}
                     className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-xs font-mono dark:border-slate-700 bg-white dark:bg-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-slate-900 dark:text-slate-100"
@@ -426,7 +412,7 @@ export const PrescriptionView: React.FC<PrescriptionViewProps> = ({ onDispenseRx
                   <label className="font-bold text-slate-700 dark:text-slate-200">Clinic / Hospital</label>
                   <input
                     type="text"
-                    placeholder="e.g. Madina Eye Hospital & Medical Center"
+                    placeholder="Optional clinic or hospital name"
                     value={newRx.clinicHospital}
                     onChange={(e) => setNewRx({ ...newRx, clinicHospital: e.target.value })}
                     className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-xs dark:border-slate-700 bg-white dark:bg-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-slate-900 dark:text-slate-100"

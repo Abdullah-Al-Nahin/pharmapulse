@@ -28,41 +28,8 @@ import { PharmacyService } from '../../services/pharmacyService';
 import { BranchService } from '../../services/branchService';
 import { buildWhatsAppReceiptUrl } from '../../utils/posClinicalAndShare';
 
-// Pre-registered doctors database
-export const REGISTERED_DOCTORS: DoctorInfo[] = [
-  {
-    id: 'doc-1',
-    name: 'Prof. Dr. Mahbubur Rahman',
-    degrees: 'MBBS, FCPS, MS (Ophthalmology)',
-    bmdcReg: 'BMDC-A-42109',
-    speciality: 'Senior Consultant & Eye Surgeon',
-    hospital: 'Madina Eye Hospital & Medical Center',
-  },
-  {
-    id: 'doc-2',
-    name: 'Dr. Shamima Nasrin',
-    degrees: 'MBBS, FCPS (Medicine), MD',
-    bmdcReg: 'BMDC-A-58294',
-    speciality: 'General Medicine & Diabetologist',
-    hospital: 'Dhaka Medical College & Hospital',
-  },
-  {
-    id: 'doc-3',
-    name: 'Prof. Dr. M. A. Jalil',
-    degrees: 'MBBS, MD (Cardiology), FCCP',
-    bmdcReg: 'BMDC-A-31084',
-    speciality: 'Clinical Cardiologist',
-    hospital: 'National Heart Foundation & Research Institute',
-  },
-  {
-    id: 'doc-4',
-    name: 'Dr. Tariqul Islam',
-    degrees: 'MBBS, DCH, FCPS (Pediatrics)',
-    bmdcReg: 'BMDC-A-67182',
-    speciality: 'Child Specialist / Pediatrician',
-    hospital: 'BSMMU (PG Hospital)',
-  },
-];
+// Pre-registered doctors list (intentionally empty — filled manually per prescription)
+export const REGISTERED_DOCTORS: DoctorInfo[] = [];
 
 // Database of generic equivalents for smart substitution
 export const GENERIC_SUBSTITUTE_DATABASE: Record<string, GenericSubstituteOption[]> = {};
@@ -515,6 +482,11 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
       : taxableNet > 0
         ? Number(((tax / taxableNet) * 100).toFixed(1))
         : 0;
+  const doctorDisplay = doctor?.name
+    ? doctor.bmdcReg
+      ? `${doctor.name} (${doctor.bmdcReg})`
+      : doctor.name
+    : '';
 
   const handlePrintMemo = (formatToPrint: '80mm' | 'a4' = paperFormat) => {
     const popup = window.open('', '_blank', 'width=920,height=780');
@@ -636,12 +608,12 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
 
   <div class="meta-grid">
     <div class="meta-box">
-      <div style="font-weight:800;font-size:10px;text-transform:uppercase;color:#475569;margin-bottom:4px;">Patient & Prescriber Tracking</div>
+      <div style="font-weight:800;font-size:10px;text-transform:uppercase;color:#475569;margin-bottom:4px;">${doctorDisplay ? 'Patient & Prescriber Tracking' : 'Customer / Patient Info'}</div>
       <div class="meta-row"><span>Customer / Patient:</span><strong>${escapeHtml(customerName)}</strong></div>
       ${customerPhone ? `<div class="meta-row"><span>Contact Phone:</span><span style="font-family:monospace;">${escapeHtml(customerPhone)}</span></div>` : ''}
       ${customerCode ? `<div class="meta-row"><span>Customer Ref ID:</span><span style="font-family:monospace;">${escapeHtml(customerCode)}</span></div>` : ''}
-      <div class="meta-row"><span>Prescribing Doctor:</span><strong>${escapeHtml(doctor ? `${doctor.name} (${doctor.bmdcReg})` : 'Over-The-Counter (OTC)')}</strong></div>
-      ${doctor?.speciality ? `<div class="meta-row"><span>Speciality / Hospital:</span><span>${escapeHtml(doctor.speciality)}</span></div>` : ''}
+      ${doctorDisplay ? `<div class="meta-row"><span>Prescribing Doctor:</span><strong>${escapeHtml(doctorDisplay)}</strong></div>` : ''}
+      ${doctorDisplay && (doctor?.speciality || doctor?.hospital) ? `<div class="meta-row"><span>Speciality / Hospital:</span><span>${escapeHtml(doctor?.speciality || doctor?.hospital || '')}</span></div>` : ''}
     </div>
     <div class="meta-box">
       <div style="font-weight:800;font-size:10px;text-transform:uppercase;color:#475569;margin-bottom:4px;">Counter & Audit Reference</div>
@@ -746,7 +718,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
     <div class="row"><span>Date & Time:</span><span>${escapeHtml(formattedDateTime)}</span></div>
     <div class="row"><span>Served By:</span><span>${escapeHtml(effectiveCashier)}</span></div>
     <div class="row"><span>Patient/Cust:</span><strong>${escapeHtml(customerName)}${customerPhone ? ` (${escapeHtml(customerPhone)})` : ''}</strong></div>
-    <div class="row"><span>Prescriber:</span><span>${escapeHtml(doctor ? `${doctor.name} (${doctor.bmdcReg})` : 'OTC Dispense')}</span></div>
+    ${doctorDisplay ? `<div class="row"><span>Prescriber:</span><span>${escapeHtml(doctorDisplay)}</span></div>` : ''}
     <div class="row"><span>Payment:</span><strong>${escapeHtml(paymentMethodLabel)} [${escapeHtml(statusBadge.label)}]</strong></div>
   </div>
   <div class="divider"></div>
@@ -920,16 +892,20 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
                   <span className="memo-mono text-slate-700">{customerCode}</span>
                 </div>
               )}
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-500 font-medium">Prescribing Doctor:</span>
-                <span className="font-semibold text-slate-900 text-right">
-                  {doctor ? `${doctor.name} (${doctor.bmdcReg})` : 'Over-The-Counter (OTC)'}
-                </span>
-              </div>
-              {doctor?.speciality && (
+              {doctorDisplay && (
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500 font-medium">Speciality:</span>
-                  <span className="text-slate-700 text-right">{doctor.speciality}</span>
+                  <span className="text-slate-500 font-medium">Prescribing Doctor:</span>
+                  <span className="font-semibold text-slate-900 text-right">
+                    {doctorDisplay}
+                  </span>
+                </div>
+              )}
+              {doctorDisplay && (doctor?.speciality || doctor?.hospital) && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500 font-medium">
+                    {doctor?.speciality ? 'Speciality:' : 'Hospital:'}
+                  </span>
+                  <span className="text-slate-700 text-right">{doctor?.speciality || doctor?.hospital}</span>
                 </div>
               )}
             </div>

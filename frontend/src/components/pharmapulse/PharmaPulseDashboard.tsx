@@ -254,8 +254,9 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
   const cartRef = useRef<PharmaCartItem[]>(cart);
   cartRef.current = cart;
 
-  // Prescribing Doctor & Bengali Thermal Receipt State
-  const [selectedDoctor, setSelectedDoctor] = useState<DoctorInfo | null>(REGISTERED_DOCTORS[0]);
+  // Prescribing Doctor & Bengali Thermal Receipt State (doctor shown only for Prescription Hub sales)
+  const [selectedDoctor, setSelectedDoctor] = useState<DoctorInfo | null>(null);
+  const [isPrescriptionHubSale, setIsPrescriptionHubSale] = useState<boolean>(false);
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [isBengaliReceipt, setIsBengaliReceipt] = useState<boolean>(() =>
     getCurrentLocale() === 'bn'
@@ -477,6 +478,8 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
 
   const handleClearCart = () => {
     setCart([]);
+    setSelectedDoctor(null);
+    setIsPrescriptionHubSale(false);
     addToast('Prescription cart cleared', 'info');
   };
 
@@ -860,9 +863,9 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
 
     setIsMobileCheckoutOpen(false);
 
-    // DGDA Guardrail: If any item requires a prescription and no doctor is chosen, show warning
+    // DGDA Guardrail: Only prompt for missing doctor info when sale came from Prescription Hub without a prescriber
     const rxRestrictedItems = cart.filter((i) => i.isRxRequired);
-    if (rxRestrictedItems.length > 0 && !selectedDoctor) {
+    if (isPrescriptionHubSale && rxRestrictedItems.length > 0 && !selectedDoctor) {
       setIsRxWarningModalOpen(true);
       return;
     }
@@ -966,7 +969,7 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
       mfsOrCardPaid: mfsOrCardPaidAmount,
       mfsOrCardRef: resolvedTrxRef,
       dueAmount: duePaidAmount,
-      doctor: selectedDoctor,
+      doctor: isPrescriptionHubSale ? selectedDoctor : null,
       customerName: selectedCustomer?.name || 'Walk-In Customer',
       customerPhone: phoneOverride?.trim() || selectedCustomer?.phone || '',
       customerCode: selectedCustomer?.id,
@@ -1089,7 +1092,7 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
           paymentMethod,
           dispatchMethod: method,
           itemsCount: cart.length,
-          doctorAssigned: selectedDoctor?.name || 'Over The Counter (OTC)',
+          doctorAssigned: isPrescriptionHubSale && selectedDoctor?.name ? selectedDoctor.name : 'Over The Counter (OTC)',
           status: 'completed'
         }
       });
@@ -1104,6 +1107,8 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
     setSplitMfs(0);
     setSplitCard(0);
     setCart([]);
+    setSelectedDoctor(null);
+    setIsPrescriptionHubSale(false);
 
     addToast(`Dispensed verified! Receipt dispatched via ${method.toUpperCase()}`, 'success');
 
@@ -1541,6 +1546,19 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
                   });
 
                   setCart((prev) => [...prev, ...rxCartItems]);
+                  setIsPrescriptionHubSale(true);
+                  setSelectedDoctor(
+                    rx.doctorName?.trim()
+                      ? {
+                          id: rx.id,
+                          name: rx.doctorName.trim(),
+                          degrees: '',
+                          bmdcReg: rx.doctorRegNumber?.trim() || '',
+                          speciality: rx.diagnosis?.trim() || '',
+                          hospital: rx.clinicHospital?.trim() || '',
+                        }
+                      : null
+                  );
                   setActiveTab('pos');
                   addToast(`Loaded ${rxCartItems.length} item(s) from prescription #${rx.id || rx.prescriptionNumber} into cart`, 'success');
                 }}
@@ -1882,7 +1900,7 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
                       : mfsProvider
                     : undefined,
                 dueAmount: paymentMethod === 'due_credit' ? grandTotal : splitDuePreview,
-                doctor: selectedDoctor,
+                doctor: isPrescriptionHubSale ? selectedDoctor : null,
                 customerName: selectedCustomer?.name || 'Walk-In Customer',
                 customerPhone: selectedCustomer?.phone || '',
                 customerCode: selectedCustomer?.id,
