@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { X, Barcode, Sparkles, AlertTriangle, Camera } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { X, Barcode, Sparkles, AlertTriangle, Camera, ChevronDown, Check } from 'lucide-react';
 import { Medicine, MedicineCategory, Supplier } from '../../types/pharmacy';
 import { PharmacyService } from '../../services/pharmacyService';
 import { sanitizeSupplierList } from '../../lib/api';
@@ -101,6 +101,20 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showBarcodeCamera, setShowBarcodeCamera] = useState(false);
+  const [showCompanyMenu, setShowCompanyMenu] = useState(false);
+  const [companyTyped, setCompanyTyped] = useState(false);
+  const companyBoxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showCompanyMenu) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (companyBoxRef.current && !companyBoxRef.current.contains(e.target as Node)) {
+        setShowCompanyMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [showCompanyMenu]);
 
   const rawSuppliers = sanitizeSupplierList(
     suppliers && suppliers.length > 0 ? suppliers : PharmacyService.getSuppliers()
@@ -113,14 +127,29 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
     return true;
   });
 
+  const filteredCompanyOptions =
+    !companyTyped || !form.manufacturer.trim()
+      ? supplierOptions
+      : supplierOptions.filter((sup) => {
+          const q = form.manufacturer.trim().toLowerCase();
+          return (
+            String(sup.companyName || '').toLowerCase().includes(q) ||
+            String(sup.name || '').toLowerCase().includes(q)
+          );
+        });
+
   const isEditMode = Boolean(editingMedicine);
 
   useEffect(() => {
     if (!isOpen) {
       setShowBarcodeCamera(false);
+      setShowCompanyMenu(false);
+      setCompanyTyped(false);
       return;
     }
     setErrorMsg(null);
+    setShowCompanyMenu(false);
+    setCompanyTyped(false);
     if (editingMedicine) {
       setForm({
         name: editingMedicine.name || '',
@@ -443,7 +472,7 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
             </div>
 
             {/* Manufacturer / Company */}
-            <div>
+            <div ref={companyBoxRef} className="relative">
               <div className="flex items-center justify-between gap-2">
                 <label className="font-bold text-slate-800 dark:text-slate-200">
                   Manufacturer / Company
@@ -452,29 +481,99 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                   Select or type new
                 </span>
               </div>
-              <input
-                type="text"
-                list="add-med-registered-suppliers"
-                placeholder="e.g. Square Pharmaceuticals PLC, Beximco, Incepta"
-                value={form.manufacturer}
-                onChange={(e) => setForm({ ...form, manufacturer: e.target.value })}
-                className={inputBaseCls}
-              />
-              <datalist id="add-med-registered-suppliers">
-                {supplierOptions.map((sup) => {
-                  const companyLabel = (sup.companyName || sup.name || '').trim();
-                  const agentLabel = (sup.name || '').trim();
-                  const showAgent =
-                    Boolean(sup.companyName?.trim()) &&
-                    Boolean(agentLabel) &&
-                    companyLabel.toLowerCase() !== agentLabel.toLowerCase();
-                  return (
-                    <option key={sup.id} value={companyLabel}>
-                      {showAgent ? `Agent: ${agentLabel}` : companyLabel}
-                    </option>
-                  );
-                })}
-              </datalist>
+              <div className="relative mt-1">
+                <input
+                  type="text"
+                  placeholder="e.g. Square Pharmaceuticals PLC, Beximco, Incepta"
+                  value={form.manufacturer}
+                  onFocus={() => {
+                    setCompanyTyped(false);
+                    setShowCompanyMenu(true);
+                  }}
+                  onChange={(e) => {
+                    setForm({ ...form, manufacturer: e.target.value });
+                    setCompanyTyped(true);
+                    setShowCompanyMenu(true);
+                  }}
+                  className="w-full pl-3 pr-8 py-2 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <button
+                  type="button"
+                  aria-label="Toggle registered companies"
+                  onClick={() => {
+                    setCompanyTyped(false);
+                    setShowCompanyMenu((prev) => !prev);
+                  }}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 cursor-pointer"
+                >
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform ${showCompanyMenu ? 'rotate-180' : ''}`}
+                  />
+                </button>
+
+                {showCompanyMenu && (
+                  <div className="absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl py-1">
+                    {filteredCompanyOptions.map((sup) => {
+                      const companyLabel = (sup.companyName || sup.name || '').trim();
+                      const agentLabel = (sup.name || '').trim();
+                      const showAgent =
+                        Boolean(sup.companyName?.trim()) &&
+                        Boolean(agentLabel) &&
+                        companyLabel.toLowerCase() !== agentLabel.toLowerCase();
+                      const isSelected =
+                        form.manufacturer.trim().toLowerCase() === companyLabel.toLowerCase();
+
+                      return (
+                        <button
+                          key={sup.id}
+                          type="button"
+                          onClick={() => {
+                            setForm((prev) => ({ ...prev, manufacturer: companyLabel }));
+                            setCompanyTyped(false);
+                            setShowCompanyMenu(false);
+                          }}
+                          className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-xs transition cursor-pointer ${
+                            isSelected
+                              ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200'
+                              : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="font-bold truncate">{companyLabel}</div>
+                            {showAgent && (
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                                Agent: {agentLabel}
+                              </div>
+                            )}
+                          </div>
+                          {isSelected && (
+                            <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+
+                    {companyTyped && filteredCompanyOptions.length === 0 && form.manufacturer.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCompanyTyped(false);
+                          setShowCompanyMenu(false);
+                        }}
+                        className="w-full px-3 py-2 text-left text-xs text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-semibold cursor-pointer"
+                      >
+                        Use custom company: "{form.manufacturer.trim()}"
+                      </button>
+                    )}
+
+                    {!companyTyped && filteredCompanyOptions.length === 0 && (
+                      <div className="px-3 py-2 text-xs text-slate-400 italic">
+                        No registered companies found. Type a new company name above.
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Rack / Storage Location */}
