@@ -19,11 +19,13 @@ import {
   Calculator,
   ClipboardCheck,
   PackageCheck,
-  Barcode
+  Barcode,
+  Pencil
 } from 'lucide-react';
 import { Medicine, Batch, Supplier } from '../../types/pharmacy';
 import { MaskedCost, PermissionGuard } from '../common/PermissionGuard';
 import { usePermission } from '../../hooks/usePermission';
+import { useAuth } from '../../context/AuthContext';
 import { BatchStockFefoTable } from './BatchStockFefoTable';
 import { InventoryAnalyticsEoqView } from './InventoryAnalyticsEoqView';
 import { StockSegregationHub } from './StockSegregationHub';
@@ -53,6 +55,16 @@ interface InventoryViewProps {
 
 export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) => {
   const { canViewCosts } = usePermission();
+  const { currentUser, isSuperAdmin } = useAuth();
+  const roleCodeLower = (currentUser?.roleCode || '').toLowerCase();
+  const roleNameLower = (currentUser?.roleName || '').toLowerCase();
+  const canEditMedicine =
+    isSuperAdmin ||
+    roleCodeLower === 'super_admin' ||
+    roleCodeLower === 'admin' ||
+    roleNameLower === 'super admin' ||
+    roleNameLower === 'admin' ||
+    /\badmin\b/.test(roleNameLower);
   const [locale, setLocaleState] = useState<'en' | 'bn'>(() => getCurrentLocale());
   useEffect(() => subscribeLocale((loc) => setLocaleState(loc)), []);
   const isBn = locale === 'bn';
@@ -168,8 +180,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
   // Accordion expanded medicine IDs
   const [expandedMedIds, setExpandedMedIds] = useState<Set<string>>(new Set());
 
-  // Add Medicine Master Modal & Invoice-Wise Inward Batch Modal
+  // Add/Edit Medicine Master Modal & Invoice-Wise Inward Batch Modal
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingMed, setEditingMed] = useState<Medicine | null>(null);
   const [inwardModalOpen, setInwardModalOpen] = useState(false);
 
   // Selected medicine for Invoice-Wise Inward Batch Modal
@@ -223,9 +236,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
       );
       const mappedBatches = [...localOnlyBatches, ...mappedApiBatches];
 
-      // Map backend products to frontend Medicine interface (preserving local master pricing overrides or batch pricing)
+      // Map backend products to frontend Medicine interface (preserving local master pricing & metadata overrides or batch pricing)
       const mappedApiMeds: Medicine[] = (medsData || []).map((p: any) => {
         const priceOverride = PharmacyService.getMasterPriceOverride(p.id);
+        const medOverride = PharmacyService.getMedicineOverride(p.id);
         const fallbackBatch =
           (Array.isArray(p.batches) && p.batches[0]) ||
           mappedBatches.find((b) => b.medicineId === p.id);
@@ -245,24 +259,24 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
         return {
           id: p.id,
           name: p.name,
-          genericName: p.generic?.name || 'Unknown',
-          brandName: p.name,
-          barcode: p.barcode,
-          category: p.category?.name || 'Other',
+          genericName: medOverride?.genericName || p.generic?.name || 'Unknown',
+          brandName: medOverride?.brandName || p.name,
+          barcode: medOverride?.barcode !== undefined ? medOverride.barcode : p.barcode,
+          category: (medOverride?.category || p.category?.name || 'Other') as Medicine['category'],
           dosageForm: p.dosageForm,
           strength: p.strength,
-          manufacturer: p.manufacturer?.name || 'Unknown',
+          manufacturer: medOverride?.manufacturer || p.manufacturer?.name || 'Unknown',
           unitOfMeasure: p.unitOfMeasure,
-          packSize: p.packSize,
+          packSize: Number(medOverride?.packSize ?? p.packSize ?? 10) || 10,
           reorderLevel: p.reorderLevel,
           rackLocation: p.defaultRackLocation || 'Unassigned',
           requiresPrescription: p.requiresPrescription,
           isNarcoticOrSedative: p.isNarcoticOrSedative,
-          taxRate: p.vatRate,
+          taxRate: Number(medOverride?.taxRate ?? p.vatRate ?? 5),
           purchasePrice: pCost,
           mrp: pMrp,
           sellingPrice: pSell,
-          description: p.description,
+          description: medOverride?.description !== undefined ? medOverride.description : p.description,
           createdAt: p.createdAt,
         };
       });
@@ -472,7 +486,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
         <div className="flex items-center gap-2">
           <PermissionGuard permission="inventory:product:create">
             <button
-              onClick={() => setShowAddModal(true)}
+              onClick={() => {
+                setEditingMed(null);
+                setShowAddModal(true);
+              }}
               className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
@@ -513,6 +530,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
           onDeductBatch={(med, batch) => {
             setDeductModal({ med, batch });
           }}
+          canEditMedicine={canEditMedicine}
+          onEditMedicine={(med) => {
+            setEditingMed(med);
+            setShowAddModal(true);
+          }}
         />
       )}
 
@@ -536,7 +558,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
             <div className="flex items-center gap-2 self-start sm:self-auto">
               <PermissionGuard permission="inventory:product:create">
                 <button
-                  onClick={() => setShowAddModal(true)}
+                  onClick={() => {
+                    setEditingMed(null);
+                    setShowAddModal(true);
+                  }}
                   className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2 rounded-lg text-xs font-bold transition-all shadow-sm cursor-pointer whitespace-nowrap"
                 >
                   <Plus className="w-4 h-4" />
@@ -626,8 +651,23 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
               <div key={med.id} className="transition-colors hover:bg-slate-50/50 dark:hover:bg-slate-800/60">
                 {/* Main Row */}
                 <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  {/* Left: Info */}
-                  <div className="flex-1 min-w-0 space-y-1">
+                  {/* Left: Edit (Admin / Super Admin) + Info */}
+                  <div className="flex items-start gap-3 flex-1 min-w-0">
+                    {canEditMedicine && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingMed(med);
+                          setShowAddModal(true);
+                        }}
+                        title="Edit Medicine Details (Admin / Super Admin)"
+                        className="mt-0.5 shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 text-[11px] font-bold transition shadow-2xs cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+                    )}
+                    <div className="flex-1 min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-sm font-bold text-slate-900 dark:text-white">{med.name}</h3>
                       {med.brandName && (
@@ -673,6 +713,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
                       <span>•</span>
                       <span>Tax: {med.taxRate}%</span>
                     </div>
+                  </div>
                   </div>
 
                   {/* Right: Stock Status & Controls */}
@@ -882,19 +923,27 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
       )}
 
 
-      {/* --- ADD MEDICINE MODAL --- */}
+      {/* --- ADD / EDIT MEDICINE MODAL --- */}
       <AddMedicineModal
         isOpen={showAddModal}
-        onClose={() => setShowAddModal(false)}
+        onClose={() => {
+          setShowAddModal(false);
+          setEditingMed(null);
+        }}
         suppliers={suppliers}
-        onSaved={async (created) => {
+        editingMedicine={editingMed}
+        onSaved={async (saved) => {
+          const wasEditing = Boolean(editingMed);
+          setEditingMed(null);
           await PharmacyService.syncDatabase();
           await refreshData();
-          const hasBatchForCreated = PharmacyService.getBatches().some(
-            (b) => b.medicineId === created.id && Number(b.currentStock || 0) > 0
-          );
-          if (!hasBatchForCreated && activeModule !== 'master_catalog') {
-            setActiveModule('master_catalog');
+          if (!wasEditing) {
+            const hasBatchForCreated = PharmacyService.getBatches().some(
+              (b) => b.medicineId === saved.id && Number(b.currentStock || 0) > 0
+            );
+            if (!hasBatchForCreated && activeModule !== 'master_catalog') {
+              setActiveModule('master_catalog');
+            }
           }
         }}
       />

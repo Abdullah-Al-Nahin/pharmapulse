@@ -16,7 +16,8 @@ import {
   Lock, 
   Sparkles,
   HelpCircle,
-  Tag
+  Tag,
+  Pencil
 } from 'lucide-react';
 import { Medicine, Batch } from '../../types/pharmacy';
 import { MaskedCost } from '../common/PermissionGuard';
@@ -34,6 +35,8 @@ interface BatchStockFefoTableProps {
   onReserveBatch: (med: Medicine, batch: Batch) => void;
   onRelocateBatch: (med: Medicine, batch: Batch) => void;
   onDeductBatch?: (med: Medicine, batch: Batch) => void;
+  canEditMedicine?: boolean;
+  onEditMedicine?: (med: Medicine) => void;
 }
 
 export const BatchStockFefoTable: React.FC<BatchStockFefoTableProps> = ({
@@ -47,7 +50,9 @@ export const BatchStockFefoTable: React.FC<BatchStockFefoTableProps> = ({
   onQuarantineBatch,
   onReserveBatch,
   onRelocateBatch,
-  onDeductBatch
+  onDeductBatch,
+  canEditMedicine = false,
+  onEditMedicine
 }) => {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
@@ -271,42 +276,58 @@ export const BatchStockFefoTable: React.FC<BatchStockFefoTableProps> = ({
               >
                 {/* Medicine Header Row */}
                 <div className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-slate-50/50 dark:bg-slate-900/70">
-                  <div className="flex-1 min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">{medicine.name}</h3>
-                      {medicine.brandName && (
-                        <span className="text-[10px] font-semibold bg-slate-200/80 text-slate-700 px-2 py-0.5 rounded border border-slate-300 dark:text-slate-200 dark:border-slate-700">
-                          Brand: {medicine.brandName}
+                  <div className="flex items-start gap-3 flex-1 min-w-0">
+                    {canEditMedicine && onEditMedicine && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEditMedicine(medicine);
+                        }}
+                        title="Edit Medicine Details (Admin / Super Admin)"
+                        className="mt-0.5 shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 text-[11px] font-bold transition shadow-2xs cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+                    )}
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-sm font-bold text-slate-900 dark:text-white">{medicine.name}</h3>
+                        {medicine.brandName && (
+                          <span className="text-[10px] font-semibold bg-slate-200/80 text-slate-700 px-2 py-0.5 rounded border border-slate-300 dark:text-slate-200 dark:border-slate-700">
+                            Brand: {medicine.brandName}
+                          </span>
+                        )}
+                        <span className="text-[10px] font-medium bg-emerald-100 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70">
+                          {medicine.category}
                         </span>
-                      )}
-                      <span className="text-[10px] font-medium bg-emerald-100 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70">
-                        {medicine.category}
-                      </span>
-                      {medicine.requiresPrescription && (
-                        <span className="text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 px-1.5 py-0.5 rounded dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/70">
-                          Rx
-                        </span>
-                      )}
-                      {isColdChain && (
-                        <span className="flex items-center gap-1 text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200 px-1.5 py-0.5 rounded dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/70">
-                          <Snowflake className="w-3 h-3 text-sky-500" />
-                          2°C - 8°C Cold Chain
-                        </span>
-                      )}
-                    </div>
+                        {medicine.requiresPrescription && (
+                          <span className="text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 px-1.5 py-0.5 rounded dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/70">
+                            Rx
+                          </span>
+                        )}
+                        {isColdChain && (
+                          <span className="flex items-center gap-1 text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200 px-1.5 py-0.5 rounded dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/70">
+                            <Snowflake className="w-3 h-3 text-sky-500" />
+                            2°C - 8°C Cold Chain
+                          </span>
+                        )}
+                      </div>
 
-                    <p className="text-xs text-slate-500 italic dark:text-slate-400">
-                      Formula: <strong className="text-slate-700 font-medium dark:text-slate-200">{medicine.genericName}</strong> • {medicine.dosageForm} ({medicine.strength})
-                    </p>
+                      <p className="text-xs text-slate-500 italic dark:text-slate-400">
+                        Formula: <strong className="text-slate-700 font-medium dark:text-slate-200">{medicine.genericName}</strong> • {medicine.dosageForm} ({medicine.strength})
+                      </p>
 
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 pt-0.5 dark:text-slate-400">
-                      <span className="flex items-center gap-1 bg-white px-2 py-0.5 rounded border border-slate-200 dark:bg-[#111827] dark:border-slate-800">
-                        <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        Rack/Bin: <strong className="text-slate-800 font-bold dark:text-slate-100">{medicine.rackLocation}</strong>
-                      </span>
-                      <span>Mfr: <strong className="text-slate-700 dark:text-slate-200">{medicine.manufacturer}</strong></span>
-                      <span>Pack: <strong className="text-slate-700 dark:text-slate-200">{medicine.packSize} / {medicine.unitOfMeasure}</strong></span>
-                      <span>Reorder Lvl: <strong className="text-slate-700 dark:text-slate-200">{medicine.reorderLevel}</strong></span>
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 pt-0.5 dark:text-slate-400">
+                        <span className="flex items-center gap-1 bg-white px-2 py-0.5 rounded border border-slate-200 dark:bg-[#111827] dark:border-slate-800">
+                          <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          Rack/Bin: <strong className="text-slate-800 font-bold dark:text-slate-100">{medicine.rackLocation}</strong>
+                        </span>
+                        <span>Mfr: <strong className="text-slate-700 dark:text-slate-200">{medicine.manufacturer}</strong></span>
+                        <span>Pack: <strong className="text-slate-700 dark:text-slate-200">{medicine.packSize} / {medicine.unitOfMeasure}</strong></span>
+                        <span>Reorder Lvl: <strong className="text-slate-700 dark:text-slate-200">{medicine.reorderLevel}</strong></span>
+                      </div>
                     </div>
                   </div>
 

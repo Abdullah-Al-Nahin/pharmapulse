@@ -9,7 +9,57 @@ interface AddMedicineModalProps {
   isOpen: boolean;
   onClose: () => void;
   suppliers?: Supplier[];
+  editingMedicine?: Medicine | null;
   onSaved?: (created: Medicine) => Promise<void> | void;
+}
+
+const CATEGORY_OPTIONS = [
+  'Antibiotics',
+  'Analgesics & Antipyretics',
+  'Cardiovascular',
+  'Antidiabetic',
+  'Respiratory',
+  'Gastrointestinal',
+  'Dermatology',
+  'Neurology & Psych',
+  'Vitamins & Supplements',
+  'Ophthalmic & ENT',
+];
+
+const UNIT_OPTIONS = ['Strip', 'Box', 'Piece', 'Bottle', 'Vial', 'Tube'];
+
+function normalizeFormDosage(raw?: string): string {
+  const key = String(raw || '').trim().toLowerCase();
+  const map: Record<string, string> = {
+    tablet: 'TABLET',
+    capsule: 'CAPSULE',
+    syrup: 'SYRUP',
+    suspension: 'SUSPENSION',
+    injection: 'INJECTION',
+    ointment_cream: 'OINTMENT_CREAM',
+    'ointment / cream': 'OINTMENT_CREAM',
+    ointment: 'OINTMENT_CREAM',
+    cream: 'OINTMENT_CREAM',
+    eye_ear_drops: 'EYE_EAR_DROPS',
+    'eye / ear drops': 'EYE_EAR_DROPS',
+    ophthalmic_drop: 'EYE_EAR_DROPS',
+    'ophthalmic drop': 'EYE_EAR_DROPS',
+    ophthalmic_ointment: 'OINTMENT_CREAM',
+    ophthalmic_gel: 'OINTMENT_CREAM',
+    inhaler_respule: 'INHALER_RESPULE',
+    'inhaler / respule': 'INHALER_RESPULE',
+    inhaler: 'INHALER_RESPULE',
+    iv_infusion: 'IV_INFUSION',
+    'iv infusion': 'IV_INFUSION',
+  };
+  if (map[key]) return map[key];
+  const upper = key.toUpperCase();
+  if (
+    ['TABLET', 'CAPSULE', 'SYRUP', 'SUSPENSION', 'INJECTION', 'OINTMENT_CREAM', 'EYE_EAR_DROPS', 'INHALER_RESPULE', 'IV_INFUSION'].includes(upper)
+  ) {
+    return upper;
+  }
+  return 'TABLET';
 }
 
 const createInitialMedicineState = () => ({
@@ -22,7 +72,9 @@ const createInitialMedicineState = () => ({
   manufacturer: '',
   rackLocation: 'Rack A-01',
   unitOfMeasure: 'Strip' as Medicine['unitOfMeasure'],
+  packSize: 10,
   reorderLevel: 20,
+  taxRate: 5,
   purchasePrice: 0,
   mrp: 0,
   sellingPrice: 0,
@@ -34,6 +86,7 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
   isOpen,
   onClose,
   suppliers,
+  editingMedicine,
   onSaved,
 }) => {
   const [form, setForm] = useState(createInitialMedicineState);
@@ -60,24 +113,50 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
     return true;
   });
 
+  const isEditMode = Boolean(editingMedicine);
+
   useEffect(() => {
     if (!isOpen) {
       setShowBarcodeCamera(false);
       return;
     }
     setErrorMsg(null);
-    setAddOpeningBatch(true);
-    setOpeningBatchNo(`BAT-${Math.floor(1000 + Math.random() * 9000)}`);
-    setOpeningQty(100);
-    const dt = new Date();
-    dt.setFullYear(dt.getFullYear() + 2);
-    setOpeningExpiry(dt.toISOString().split('T')[0]);
+    if (editingMedicine) {
+      setForm({
+        name: editingMedicine.name || '',
+        genericName: editingMedicine.genericName || '',
+        brandName: editingMedicine.brandName || '',
+        category: (editingMedicine.category || 'Antibiotics') as MedicineCategory,
+        dosageForm: normalizeFormDosage(editingMedicine.dosageForm),
+        strength: editingMedicine.strength || '500mg',
+        manufacturer: editingMedicine.manufacturer || '',
+        rackLocation: editingMedicine.rackLocation || 'Rack A-01',
+        unitOfMeasure: (editingMedicine.unitOfMeasure || 'Strip') as Medicine['unitOfMeasure'],
+        packSize: Number(editingMedicine.packSize) || 10,
+        reorderLevel: Number(editingMedicine.reorderLevel) || 20,
+        taxRate: Number(editingMedicine.taxRate ?? 5),
+        purchasePrice: Number(editingMedicine.purchasePrice) || 0,
+        mrp: Number(editingMedicine.mrp) || 0,
+        sellingPrice: Number(editingMedicine.sellingPrice) || 0,
+        barcode: editingMedicine.barcode || '',
+        requiresPrescription: Boolean(editingMedicine.requiresPrescription),
+      });
+      setAddOpeningBatch(false);
+    } else {
+      setForm(createInitialMedicineState());
+      setAddOpeningBatch(true);
+      setOpeningBatchNo(`BAT-${Math.floor(1000 + Math.random() * 9000)}`);
+      setOpeningQty(100);
+      const dt = new Date();
+      dt.setFullYear(dt.getFullYear() + 2);
+      setOpeningExpiry(dt.toISOString().split('T')[0]);
+    }
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onEsc);
     return () => window.removeEventListener('keydown', onEsc);
-  }, [isOpen, onClose]);
+  }, [isOpen, editingMedicine, onClose]);
 
   if (!isOpen) return null;
 
@@ -94,7 +173,7 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
       return;
     }
 
-    if (addOpeningBatch) {
+    if (!editingMedicine && addOpeningBatch) {
       if (!openingBatchNo.trim() || !openingExpiry || openingQty <= 0) {
         setErrorMsg('Please enter a valid Batch #, Opening Quantity (> 0), and future Expiry Date.');
         return;
@@ -110,68 +189,92 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
 
     setIsSaving(true);
     try {
-      const created = await PharmacyService.registerMasterMedicine({
-        name: form.name.trim(),
-        genericName: form.genericName.trim(),
-        brandName: form.brandName.trim() || undefined,
-        category: form.category,
-        dosageForm: form.dosageForm as any,
-        strength: form.strength.trim() || '500mg',
-        manufacturer: form.manufacturer.trim() || 'General Manufacturer',
-        rackLocation: form.rackLocation.trim() || 'Rack A-01',
-        unitOfMeasure: form.unitOfMeasure,
-        packSize: 10,
-        reorderLevel: Number(form.reorderLevel) || 20,
-        purchasePrice: Number(form.purchasePrice) || 0,
-        mrp: Number(form.mrp) || 0,
-        sellingPrice: Number(form.sellingPrice) || Number(form.mrp) || 0,
-        barcode: form.barcode.trim() || undefined,
-        requiresPrescription: form.requiresPrescription,
-      });
+      let savedMedicine: Medicine;
+      if (editingMedicine) {
+        savedMedicine = await PharmacyService.updateMedicineMaster(editingMedicine.id, {
+          name: form.name.trim(),
+          genericName: form.genericName.trim(),
+          brandName: form.brandName.trim() || undefined,
+          category: form.category,
+          dosageForm: form.dosageForm as any,
+          strength: form.strength.trim() || '500mg',
+          manufacturer: form.manufacturer.trim() || 'General Manufacturer',
+          rackLocation: form.rackLocation.trim() || 'Rack A-01',
+          unitOfMeasure: form.unitOfMeasure,
+          packSize: Math.max(1, Number(form.packSize) || 10),
+          reorderLevel: Math.max(1, Number(form.reorderLevel) || 20),
+          taxRate: Math.max(0, Number(form.taxRate) || 0),
+          purchasePrice: Number(form.purchasePrice) || 0,
+          mrp: Number(form.mrp) || 0,
+          sellingPrice: Number(form.sellingPrice) || Number(form.mrp) || 0,
+          barcode: form.barcode.trim(),
+          requiresPrescription: form.requiresPrescription,
+        });
+      } else {
+        savedMedicine = await PharmacyService.registerMasterMedicine({
+          name: form.name.trim(),
+          genericName: form.genericName.trim(),
+          brandName: form.brandName.trim() || undefined,
+          category: form.category,
+          dosageForm: form.dosageForm as any,
+          strength: form.strength.trim() || '500mg',
+          manufacturer: form.manufacturer.trim() || 'General Manufacturer',
+          rackLocation: form.rackLocation.trim() || 'Rack A-01',
+          unitOfMeasure: form.unitOfMeasure,
+          packSize: Math.max(1, Number(form.packSize) || 10),
+          reorderLevel: Math.max(1, Number(form.reorderLevel) || 20),
+          taxRate: Math.max(0, Number(form.taxRate) || 0),
+          purchasePrice: Number(form.purchasePrice) || 0,
+          mrp: Number(form.mrp) || 0,
+          sellingPrice: Number(form.sellingPrice) || Number(form.mrp) || 0,
+          barcode: form.barcode.trim() || undefined,
+          requiresPrescription: form.requiresPrescription,
+        });
 
-      if (addOpeningBatch && created?.id) {
-        const todayIso = new Date().toISOString();
-        const todayDate = todayIso.split('T')[0];
-        const qtyVal = Math.max(1, Number(openingQty) || 1);
-        const costVal = Number(form.purchasePrice) || 0;
-        const mrpVal = Number(form.mrp) || 0;
-        const sellVal = Number(form.sellingPrice) || mrpVal || costVal;
-        await PharmacyService.submitInwardBatch(
-          {
-            productId: created.id,
-            batchNumber: openingBatchNo.trim().toUpperCase(),
-            manufacturingDate: todayIso,
-            expiryDate: new Date(openingExpiry).toISOString(),
-            purchasePrice: costVal,
-            mrp: mrpVal,
-            unitSellingPrice: sellVal,
-            initialQuantity: qtyVal,
-            currentStock: qtyVal,
-            status: 'ACTIVE',
-            rackLocation: created.rackLocation || 'Rack A-01',
-          },
-          {
-            id: `bat-${Date.now()}`,
-            medicineId: created.id,
-            medicineName: created.name,
-            batchNumber: openingBatchNo.trim().toUpperCase(),
-            manufacturingDate: todayDate,
-            expiryDate: openingExpiry,
-            purchasePrice: costVal,
-            mrp: mrpVal,
-            sellingPrice: sellVal,
-            initialQuantity: qtyVal,
-            currentStock: qtyVal,
-            status: 'active',
-            rackLocation: created.rackLocation || 'Rack A-01',
-          }
-        );
+        if (addOpeningBatch && savedMedicine?.id) {
+          const todayIso = new Date().toISOString();
+          const todayDate = todayIso.split('T')[0];
+          const qtyVal = Math.max(1, Number(openingQty) || 1);
+          const costVal = Number(form.purchasePrice) || 0;
+          const mrpVal = Number(form.mrp) || 0;
+          const sellVal = Number(form.sellingPrice) || mrpVal || costVal;
+          await PharmacyService.submitInwardBatch(
+            {
+              productId: savedMedicine.id,
+              batchNumber: openingBatchNo.trim().toUpperCase(),
+              manufacturingDate: todayIso,
+              expiryDate: new Date(openingExpiry).toISOString(),
+              purchasePrice: costVal,
+              mrp: mrpVal,
+              unitSellingPrice: sellVal,
+              initialQuantity: qtyVal,
+              currentStock: qtyVal,
+              status: 'ACTIVE',
+              rackLocation: savedMedicine.rackLocation || 'Rack A-01',
+            },
+            {
+              id: `bat-${Date.now()}`,
+              medicineId: savedMedicine.id,
+              medicineName: savedMedicine.name,
+              batchNumber: openingBatchNo.trim().toUpperCase(),
+              manufacturingDate: todayDate,
+              expiryDate: openingExpiry,
+              purchasePrice: costVal,
+              mrp: mrpVal,
+              sellingPrice: sellVal,
+              initialQuantity: qtyVal,
+              currentStock: qtyVal,
+              status: 'active',
+              rackLocation: savedMedicine.rackLocation || 'Rack A-01',
+            }
+          );
+        }
       }
 
       setForm(createInitialMedicineState());
       setAddOpeningBatch(true);
       if (onSaved) {
-        await onSaved(created);
+        await onSaved(savedMedicine);
       }
       onClose();
     } catch (err: any) {
@@ -199,9 +302,13 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
         <div className="bg-[#0f172a] dark:bg-slate-950 text-white px-5 py-3.5 flex items-center justify-between shrink-0">
           <div>
             <h3 id="add-medicine-modal-title" className="text-sm font-bold text-white">
-              Add New Pharmaceutical Product
+              {isEditMode ? 'Edit Pharmaceutical Product' : 'Add New Pharmaceutical Product'}
             </h3>
-            <p className="text-xs text-slate-400">Register master medicine specifications</p>
+            <p className="text-xs text-slate-400">
+              {isEditMode
+                ? 'Update all master medicine specifications & pricing'
+                : 'Register master medicine specifications'}
+            </p>
           </div>
           <button
             type="button"
@@ -285,6 +392,9 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                 onChange={(e) => setForm({ ...form, category: e.target.value as MedicineCategory })}
                 className={inputBaseCls}
               >
+                {!CATEGORY_OPTIONS.includes(form.category) && form.category && (
+                  <option value={form.category}>{form.category}</option>
+                )}
                 <option value="Antibiotics">Antibiotics</option>
                 <option value="Analgesics & Antipyretics">Analgesics &amp; Antipyretics</option>
                 <option value="Cardiovascular">Cardiovascular</option>
@@ -393,6 +503,9 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                 }
                 className={inputBaseCls}
               >
+                {!UNIT_OPTIONS.includes(form.unitOfMeasure) && form.unitOfMeasure && (
+                  <option value={form.unitOfMeasure}>{form.unitOfMeasure}</option>
+                )}
                 <option value="Strip">Strip (পাতা / স্ট্রিপ)</option>
                 <option value="Box">Box (বক্স)</option>
                 <option value="Piece">Piece (পিস)</option>
@@ -400,6 +513,41 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                 <option value="Vial">Vial (ভায়াল)</option>
                 <option value="Tube">Tube (টিউব)</option>
               </select>
+            </div>
+
+            {/* Pack Size & VAT % */}
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="font-bold text-slate-800 dark:text-slate-200">
+                  Pack Size
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  placeholder="10"
+                  value={form.packSize}
+                  onChange={(e) =>
+                    setForm({ ...form, packSize: Math.max(1, parseInt(e.target.value, 10) || 1) })
+                  }
+                  className={inputBaseCls}
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-800 dark:text-slate-200">
+                  VAT / Tax (%)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  placeholder="5"
+                  value={form.taxRate}
+                  onChange={(e) =>
+                    setForm({ ...form, taxRate: Math.max(0, parseFloat(e.target.value) || 0) })
+                  }
+                  className={inputBaseCls}
+                />
+              </div>
             </div>
 
             {/* Reorder Alert Level */}
@@ -545,65 +693,67 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
               </div>
             </div>
 
-            {/* Initial Opening Stock Batch Section */}
-            <div className="sm:col-span-2 bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 rounded-xl p-3 space-y-2.5">
-              <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={addOpeningBatch}
-                    onChange={(e) => setAddOpeningBatch(e.target.checked)}
-                    className="rounded text-emerald-600 focus:ring-emerald-500 accent-emerald-600"
-                  />
-                  <span className="font-bold text-slate-800 dark:text-slate-100">
-                    Include Initial Stock Batch Now (প্রাথমিক স্টক ব্যাচ যোগ করুন — ইনভেন্টরি ও POS-এ সাথে সাথে যুক্ত হবে)
+            {/* Initial Opening Stock Batch Section (only shown when registering new product) */}
+            {!isEditMode && (
+              <div className="sm:col-span-2 bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 rounded-xl p-3 space-y-2.5">
+                <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={addOpeningBatch}
+                      onChange={(e) => setAddOpeningBatch(e.target.checked)}
+                      className="rounded text-emerald-600 focus:ring-emerald-500 accent-emerald-600"
+                    />
+                    <span className="font-bold text-slate-800 dark:text-slate-100">
+                      Include Initial Stock Batch Now (প্রাথমিক স্টক ব্যাচ যোগ করুন — ইনভেন্টরি ও POS-এ সাথে সাথে যুক্ত হবে)
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap shrink-0">
+                    Recommended • Active FEFO Stock
                   </span>
-                </div>
-                <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap shrink-0">
-                  Recommended • Active FEFO Stock
-                </span>
-              </label>
+                </label>
 
-              {addOpeningBatch && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-slate-200 dark:border-slate-700">
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                      Batch Number *
-                    </label>
-                    <input
-                      type="text"
-                      value={openingBatchNo}
-                      onChange={(e) => setOpeningBatchNo(e.target.value)}
-                      className={inputBaseCls}
-                      placeholder="BAT-1001"
-                    />
+                {addOpeningBatch && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-slate-200 dark:border-slate-700">
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                        Batch Number *
+                      </label>
+                      <input
+                        type="text"
+                        value={openingBatchNo}
+                        onChange={(e) => setOpeningBatchNo(e.target.value)}
+                        className={inputBaseCls}
+                        placeholder="BAT-1001"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                        Opening Quantity ({form.unitOfMeasure}) *
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={openingQty}
+                        onChange={(e) => setOpeningQty(Math.max(1, parseInt(e.target.value, 10) || 0))}
+                        className={inputBaseCls}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                        Expiry Date *
+                      </label>
+                      <input
+                        type="date"
+                        value={openingExpiry}
+                        onChange={(e) => setOpeningExpiry(e.target.value)}
+                        className={inputBaseCls}
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                      Opening Quantity ({form.unitOfMeasure}) *
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={openingQty}
-                      onChange={(e) => setOpeningQty(Math.max(1, parseInt(e.target.value, 10) || 0))}
-                      className={inputBaseCls}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                      Expiry Date *
-                    </label>
-                    <input
-                      type="date"
-                      value={openingExpiry}
-                      onChange={(e) => setOpeningExpiry(e.target.value)}
-                      className={inputBaseCls}
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
 
             {/* Requires Prescription */}
             <div className="sm:col-span-2 flex items-center gap-2 pt-1">
@@ -636,7 +786,7 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
               disabled={isSaving}
               className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg font-bold shadow-xs cursor-pointer transition"
             >
-              {isSaving ? 'Saving...' : 'Save Medicine'}
+              {isSaving ? 'Saving...' : isEditMode ? 'Update Medicine' : 'Save Medicine'}
             </button>
           </div>
         </form>

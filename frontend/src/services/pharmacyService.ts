@@ -51,6 +51,7 @@ const STORAGE_KEYS = {
   CLEARED_SCOPES: 'rx_cleared_scopes_v1',
   MASTER_PRICING: 'rx_master_pricing_v1',
   BATCH_META: 'rx_batch_meta_v1',
+  MEDICINE_OVERRIDES: 'rx_medicine_overrides_v1',
 };
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -118,6 +119,37 @@ function saveBatchMetaOverride(key: string, meta: BatchMetaOverride): void {
       const map = getBatchMetaMap();
       map[key] = { ...map[key], ...meta };
       localStorage.setItem(STORAGE_KEYS.BATCH_META, JSON.stringify(map));
+    }
+  } catch {}
+}
+
+export interface MedicineOverride {
+  brandName?: string;
+  genericName?: string;
+  category?: string;
+  manufacturer?: string;
+  packSize?: number;
+  taxRate?: number;
+  barcode?: string;
+  description?: string;
+}
+
+function getMedicineOverridesMap(): Record<string, MedicineOverride> {
+  try {
+    if (typeof window !== 'undefined') {
+      const raw = localStorage.getItem(STORAGE_KEYS.MEDICINE_OVERRIDES);
+      if (raw) return JSON.parse(raw);
+    }
+  } catch {}
+  return {};
+}
+
+function saveMedicineOverride(id: string, override: MedicineOverride): void {
+  try {
+    if (typeof window !== 'undefined' && id) {
+      const map = getMedicineOverridesMap();
+      map[id] = { ...map[id], ...override };
+      localStorage.setItem(STORAGE_KEYS.MEDICINE_OVERRIDES, JSON.stringify(map));
     }
   } catch {}
 }
@@ -315,9 +347,11 @@ export class PharmacyService {
       const newBatches = [...unsyncedLocalBatches, ...mappedApiBatches];
 
       const masterPriceMap = getMasterPricingMap();
+      const medOverrideMap = getMedicineOverridesMap();
       const rawMedicines = apiMedicines.length > 0 ? apiMedicines : (cleared.medicines ? [] : INITIAL_MEDICINES);
       const mappedApiMeds = rawMedicines.map((m: any) => {
         const override = masterPriceMap[m.id];
+        const medMeta = medOverrideMap[m.id];
         const fallbackBatch =
           (Array.isArray(m.batches) && m.batches[0]) ||
           newBatches.find((b: any) => b.medicineId === m.id);
@@ -336,9 +370,20 @@ export class PharmacyService {
           mrpVal;
         return {
           ...m,
-          manufacturer: typeof m.manufacturer === 'object' && m.manufacturer ? m.manufacturer.name : (m.manufacturer || ''),
-          genericName: typeof m.generic === 'object' && m.generic ? m.generic.name : (m.genericName || m.generic || ''),
-          category: typeof m.category === 'object' && m.category ? m.category.name : (m.category || ''),
+          brandName: medMeta?.brandName || m.brandName || m.name,
+          manufacturer:
+            medMeta?.manufacturer ||
+            (typeof m.manufacturer === 'object' && m.manufacturer ? m.manufacturer.name : (m.manufacturer || '')),
+          genericName:
+            medMeta?.genericName ||
+            (typeof m.generic === 'object' && m.generic ? m.generic.name : (m.genericName || m.generic || '')),
+          category:
+            medMeta?.category ||
+            (typeof m.category === 'object' && m.category ? m.category.name : (m.category || '')),
+          packSize: Number(medMeta?.packSize ?? m.packSize ?? 10) || 10,
+          taxRate: Number(medMeta?.taxRate ?? m.vatRate ?? m.taxRate ?? 5),
+          barcode: medMeta?.barcode !== undefined ? medMeta.barcode : m.barcode,
+          description: medMeta?.description !== undefined ? medMeta.description : m.description,
           rackLocation: m.rackLocation || m.defaultRackLocation || 'Unassigned',
           purchasePrice: pPrice,
           mrp: mrpVal,
@@ -556,7 +601,11 @@ export class PharmacyService {
           supplierLedgers: [],
         };
         Object.values(STORAGE_KEYS).forEach((k) => {
-          if (k === STORAGE_KEYS.MASTER_PRICING || k === STORAGE_KEYS.BATCH_META) {
+          if (
+            k === STORAGE_KEYS.MASTER_PRICING ||
+            k === STORAGE_KEYS.BATCH_META ||
+            k === STORAGE_KEYS.MEDICINE_OVERRIDES
+          ) {
             localStorage.removeItem(k);
           } else if (k !== STORAGE_KEYS.CLEARED_SCOPES) {
             setLocalItem(k, []);
@@ -676,6 +725,7 @@ export class PharmacyService {
         try {
           localStorage.removeItem(STORAGE_KEYS.MASTER_PRICING);
           localStorage.removeItem(STORAGE_KEYS.BATCH_META);
+          localStorage.removeItem(STORAGE_KEYS.MEDICINE_OVERRIDES);
           StockAdjustmentService.resetToFactory();
           InventoryAdvancedService.resetToFactory();
           localStorage.setItem('rx_stock_adjustments_db_v2', JSON.stringify([]));
@@ -971,10 +1021,188 @@ export class PharmacyService {
     }
   }
 
+  public static getMedicineOverride(id: string): MedicineOverride | undefined {
+    return getMedicineOverridesMap()[id];
+  }
+
+  public static async updateMedicineMaster(
+    id: string,
+    input: Partial<Medicine> & { name: string; genericName: string }
+  ): Promise<Medicine> {
+    const beforeMed = this.cache.medicines.find((m) => m.id === id) || null;
+    const dosageForm = normalizePrismaDosageForm(input.dosageForm ?? beforeMed?.dosageForm) as DosageForm;
+    const strength = (input.strength ?? beforeMed?.strength ?? '500mg').trim() || '500mg';
+    const unitOfMeasure = (input.unitOfMeasure ?? beforeMed?.unitOfMeasure ?? 'Strip') as Medicine['unitOfMeasure'];
+    const packSize = Math.max(1, Number(input.packSize ?? beforeMed?.packSize ?? 10) || 10);
+    const reorderLevel = Math.max(1, Number(input.reorderLevel ?? beforeMed?.reorderLevel ?? 20) || 20);
+    const rackLocation = (input.rackLocation ?? beforeMed?.rackLocation ?? 'Rack A-01').trim() || 'Rack A-01';
+    const requiresPrescription = input.requiresPrescription ?? beforeMed?.requiresPrescription ?? true;
+    const isNarcoticOrSedative = input.isNarcoticOrSedative ?? beforeMed?.isNarcoticOrSedative ?? false;
+    const taxRate = Number(input.taxRate ?? beforeMed?.taxRate ?? 5);
+    const purchasePrice = Number(input.purchasePrice ?? beforeMed?.purchasePrice ?? 0) || 0;
+    const mrp = Number(input.mrp ?? beforeMed?.mrp ?? 0) || 0;
+    const sellingPrice = Number(input.sellingPrice ?? beforeMed?.sellingPrice ?? mrp) || mrp;
+    const category = (input.category || beforeMed?.category || 'Antibiotics') as MedicineCategory;
+    const manufacturer = (input.manufacturer ?? beforeMed?.manufacturer ?? 'General Manufacturer').trim() || 'General Manufacturer';
+    const genericName = input.genericName.trim();
+    const brandName = (input.brandName ?? input.name).trim() || input.name.trim();
+    const barcode = input.barcode !== undefined ? input.barcode.trim() || undefined : beforeMed?.barcode;
+    const description = input.description !== undefined ? input.description : beforeMed?.description || '';
+
+    const scalarPayload: Record<string, unknown> = {
+      name: input.name.trim(),
+      dosageForm,
+      strength,
+      unitOfMeasure,
+      packSize,
+      reorderLevel,
+      defaultRackLocation: rackLocation,
+      requiresPrescription,
+      isNarcoticOrSedative,
+      vatRate: taxRate,
+      description,
+      barcode: barcode || null,
+    };
+
+    const catSlug = category
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'general';
+
+    const relationPayload: Record<string, unknown> = {
+      ...(genericName
+        ? {
+            generic: {
+              connectOrCreate: {
+                where: { name: genericName },
+                create: { name: genericName },
+              },
+            },
+          }
+        : {}),
+      ...(manufacturer
+        ? {
+            manufacturer: {
+              connectOrCreate: {
+                where: { name: manufacturer },
+                create: { name: manufacturer },
+              },
+            },
+          }
+        : {}),
+      ...(category
+        ? {
+            category: {
+              connectOrCreate: {
+                where: { name: category },
+                create: { name: category, slug: catSlug },
+              },
+            },
+          }
+        : {}),
+    };
+
+    let apiUpdated: any = null;
+    if (isUuid(id)) {
+      try {
+        apiUpdated = await inventoryApi.updateMedicine(id, { ...scalarPayload, ...relationPayload });
+      } catch (err: any) {
+        const errMsg = String(err?.response?.data?.error || err?.message || '');
+        if (barcode && /unique constraint|barcode/i.test(errMsg)) {
+          throw new Error('A medicine with this barcode already exists.');
+        }
+        try {
+          apiUpdated = await inventoryApi.updateMedicine(id, scalarPayload);
+        } catch (scalarErr: any) {
+          const scalarMsg = String(scalarErr?.response?.data?.error || scalarErr?.message || '');
+          if (barcode && /unique constraint|barcode/i.test(scalarMsg)) {
+            throw new Error('A medicine with this barcode already exists.');
+          }
+          apiUpdated = null;
+        }
+      }
+    }
+
+    const updatedMed: Medicine = {
+      ...(beforeMed || {}),
+      id,
+      sku: apiUpdated?.sku || beforeMed?.sku || input.sku || `SKU-${Date.now()}`,
+      name: apiUpdated?.name || String(scalarPayload.name),
+      genericName,
+      brandName,
+      barcode,
+      category,
+      dosageForm,
+      strength,
+      manufacturer,
+      unitOfMeasure,
+      packSize,
+      reorderLevel,
+      rackLocation,
+      requiresPrescription,
+      isNarcoticOrSedative,
+      taxRate,
+      purchasePrice,
+      mrp,
+      sellingPrice,
+      description,
+      createdAt: apiUpdated?.createdAt || beforeMed?.createdAt || new Date().toISOString(),
+    };
+
+    saveMasterPricingOverride(id, { purchasePrice, mrp, sellingPrice });
+    saveMedicineOverride(id, {
+      brandName,
+      genericName,
+      category,
+      manufacturer,
+      packSize,
+      taxRate,
+      barcode,
+      description,
+    });
+
+    const exists = this.cache.medicines.some((m) => m.id === id);
+    if (exists) {
+      this.cache.medicines = this.cache.medicines.map((m) => (m.id === id ? updatedMed : m));
+    } else {
+      this.cache.medicines = [updatedMed, ...this.cache.medicines];
+    }
+    setLocalItem(STORAGE_KEYS.MEDICINES, this.cache.medicines);
+
+    if (beforeMed && beforeMed.name !== updatedMed.name) {
+      let batchesChanged = false;
+      this.cache.batches = this.cache.batches.map((b) => {
+        if (b.medicineId === id) {
+          batchesChanged = true;
+          return { ...b, medicineName: updatedMed.name };
+        }
+        return b;
+      });
+      if (batchesChanged) {
+        setLocalItem(STORAGE_KEYS.BATCHES, this.cache.batches);
+      }
+    }
+
+    AuditService.recordAuditLog({
+      userId: 'current-user',
+      userName: 'Super Admin / Admin',
+      userRole: 'Admin',
+      action: 'UPDATE',
+      module: 'inventory',
+      targetEntityId: updatedMed.id,
+      targetEntityType: 'Medicine',
+      summary: `Updated product master: ${updatedMed.name} (${updatedMed.genericName}) • Cost ৳${purchasePrice.toFixed(2)}, MRP ৳${mrp.toFixed(2)}, Sell ৳${sellingPrice.toFixed(2)}`,
+      beforeState: beforeMed,
+      afterState: updatedMed,
+    });
+
+    this.emitChange();
+    return updatedMed;
+  }
+
   public static async updateMedicine(med: Medicine): Promise<void> {
     try {
-      await inventoryApi.updateMedicine(med.id, med);
-      await this.syncDatabase();
+      await this.updateMedicineMaster(med.id, med);
     } catch (e) {
       console.error("Failed to update medicine", e);
     }

@@ -210,6 +210,37 @@ export class MedicineService {
       updatePayload.sellingPrice = Number(data.sellingPrice) || 0;
     }
 
+    if (data.genericName && String(data.genericName).trim()) {
+      const gName = String(data.genericName).trim();
+      const gen =
+        (await prisma.generic.findFirst({ where: { name: gName } })) ||
+        (await prisma.generic.create({ data: { name: gName } }));
+      updatePayload.genericId = gen.id;
+    } else if (data.generic) {
+      updatePayload.generic = data.generic;
+    }
+
+    if (data.manufacturerName && String(data.manufacturerName).trim()) {
+      const mName = String(data.manufacturerName).trim();
+      const mfr =
+        (await prisma.manufacturer.findFirst({ where: { name: mName } })) ||
+        (await prisma.manufacturer.create({ data: { name: mName } }));
+      updatePayload.manufacturerId = mfr.id;
+    } else if (data.manufacturer) {
+      updatePayload.manufacturer = data.manufacturer;
+    }
+
+    if (data.categoryName && String(data.categoryName).trim()) {
+      const cName = String(data.categoryName).trim();
+      const slug = cName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'general';
+      const cat =
+        (await prisma.category.findFirst({ where: { name: cName } })) ||
+        (await prisma.category.create({ data: { name: cName, slug } }));
+      updatePayload.categoryId = cat.id;
+    } else if (data.category) {
+      updatePayload.category = data.category;
+    }
+
     return prisma.product.update({
       where: { id },
       data: updatePayload,
