@@ -29,7 +29,7 @@ import {
   INITIAL_RETURNS, 
   INITIAL_ACCOUNTING_TRANSACTIONS 
 } from '../lib/initialData';
-import { batchApi, supplierApi, inventoryApi, saleApi, purchaseOrderApi, systemApi } from '../lib/api';
+import { batchApi, supplierApi, inventoryApi, saleApi, purchaseOrderApi, systemApi, sanitizeSupplierList } from '../lib/api';
 import { AuditService } from './auditService';
 import { BranchService } from './branchService';
 import { CustomerService } from './customerService';
@@ -213,7 +213,9 @@ export class PharmacyService {
   private static cache = {
     medicines: initialCleared.medicines ? getLocalItem(STORAGE_KEYS.MEDICINES, [] as Medicine[], true) : INITIAL_MEDICINES,
     batches: initialCleared.batches ? getLocalItem(STORAGE_KEYS.BATCHES, [] as Batch[], true) : INITIAL_BATCHES,
-    suppliers: initialCleared.suppliers ? getLocalItem(STORAGE_KEYS.SUPPLIERS, [] as Supplier[], true) : INITIAL_SUPPLIERS,
+    suppliers: sanitizeSupplierList(
+      initialCleared.suppliers ? getLocalItem(STORAGE_KEYS.SUPPLIERS, [] as Supplier[], true) : INITIAL_SUPPLIERS
+    ),
     prescriptions: getLocalItem(STORAGE_KEYS.PRESCRIPTIONS, initialCleared.prescriptions ? [] : INITIAL_PRESCRIPTIONS, Boolean(initialCleared.prescriptions)),
     purchases: getLocalItem(STORAGE_KEYS.PURCHASES, initialCleared.purchases ? [] : INITIAL_PURCHASES, Boolean(initialCleared.purchases)),
     sales: getLocalItem(STORAGE_KEYS.SALES, initialCleared.sales ? [] : INITIAL_SALES, Boolean(initialCleared.sales)),
@@ -352,7 +354,13 @@ export class PharmacyService {
       );
       const newMedicines = [...unsyncedLocalMeds, ...mappedApiMeds];
 
-      const newSuppliers = apiSuppliers.length > 0 ? apiSuppliers : (cleared.suppliers ? [] : INITIAL_SUPPLIERS);
+      const sanitizedApiSuppliers = sanitizeSupplierList(apiSuppliers || []);
+      const newSuppliers =
+        sanitizedApiSuppliers.length > 0
+          ? sanitizedApiSuppliers
+          : cleared.suppliers
+          ? []
+          : sanitizeSupplierList(INITIAL_SUPPLIERS);
 
       let syncedSales = this.cache.sales;
       if (Array.isArray(apiSales) && apiSales.length > 0) {
@@ -483,6 +491,9 @@ export class PharmacyService {
         JSON.stringify(this.cache.purchases) !== JSON.stringify(nextPurchases);
 
       if (hasChanged) {
+        if (Array.isArray(apiSuppliers) && apiSuppliers.length > 0) {
+          setLocalItem(STORAGE_KEYS.SUPPLIERS, newSuppliers);
+        }
         if (Array.isArray(apiSales) && apiSales.length > 0) {
           setLocalItem(STORAGE_KEYS.SALES, syncedSales);
         }
@@ -1508,22 +1519,41 @@ export class PharmacyService {
 
   // --- Suppliers ---
   public static getSuppliers(): Supplier[] {
-    return this.cache.suppliers;
+    return sanitizeSupplierList(this.cache.suppliers);
   }
 
-  public static async addSupplier(supplier: Supplier): Promise<void> {
-    const list = this.getSuppliers();
-    list.unshift(supplier);
-    this.cache.suppliers = list;
+  public static async addSupplier(supplier: Supplier, skipBackendCreate = false): Promise<void> {
+    const flags = getClearedScopes();
+    if (flags.suppliers) {
+      setClearedScopes({ ...flags, suppliers: false });
+    }
+
+    const existingList = this.getSuppliers();
+    const existsIdx = existingList.findIndex((s) => s.id === supplier.id);
+    const updatedList =
+      existsIdx >= 0
+        ? existingList.map((s) => (s.id === supplier.id ? supplier : s))
+        : [supplier, ...existingList];
+
+    this.cache.suppliers = sanitizeSupplierList(updatedList);
+    setLocalItem(STORAGE_KEYS.SUPPLIERS, this.cache.suppliers);
     this.emitChange();
+
+    if (skipBackendCreate || isUuid(supplier.id)) {
+      return;
+    }
 
     try {
       await supplierApi.createSupplier({
         name: supplier.name,
+        companyName: supplier.companyName,
         contactPerson: supplier.contactPerson,
         phone: supplier.phone,
         email: supplier.email,
         address: supplier.address,
+        tradeLicenseNo: supplier.drugLicenseNumber,
+        taxId: supplier.taxId,
+        paymentTermsDays: supplier.paymentTermsDays,
         balancePayable: supplier.balancePayable || 0,
       });
       await this.syncDatabase();
@@ -1533,12 +1563,16 @@ export class PharmacyService {
   }
 
   public static updateSupplier(supplier: Supplier): void {
-    const list = this.getSuppliers().map(s => s.id === supplier.id ? supplier : s);
+    const list = sanitizeSupplierList(
+      this.getSuppliers().map((s) => (s.id === supplier.id ? supplier : s))
+    );
     this.cache.suppliers = list;
+    setLocalItem(STORAGE_KEYS.SUPPLIERS, list);
     this.emitChange();
     
     supplierApi.updateSupplier(supplier.id, {
       name: supplier.name,
+      companyName: supplier.companyName,
       contactPerson: supplier.contactPerson,
       phone: supplier.phone,
       email: supplier.email,

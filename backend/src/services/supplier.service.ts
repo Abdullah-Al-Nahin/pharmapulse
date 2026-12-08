@@ -12,6 +12,19 @@ export class SupplierService {
   }
 
   static async createSupplier(data: any) {
+    // Guard against legacy/duplicate calls that omit companyName for an already-registered agent
+    if (!data?.companyName && data?.name) {
+      const existingWithCompany = await prisma.supplier.findFirst({
+        where: {
+          name: { equals: String(data.name).trim(), mode: 'insensitive' },
+          companyName: { not: null },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (existingWithCompany) {
+        return existingWithCompany;
+      }
+    }
     return prisma.supplier.create({
       data,
     });

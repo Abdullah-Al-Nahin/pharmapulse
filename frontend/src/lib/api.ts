@@ -131,11 +131,44 @@ export const batchApi = {
   },
 };
 
+export function sanitizeSupplierList<
+  T extends { id?: string; name?: string; companyName?: string | null }
+>(list: T[]): T[] {
+  if (!Array.isArray(list)) return [];
+  const agentNamesWithCompany = new Set<string>();
+  list.forEach((s) => {
+    const company = String(s?.companyName || '').trim();
+    const name = String(s?.name || '').trim().toLowerCase();
+    if (company && name) {
+      agentNamesWithCompany.add(name);
+    }
+  });
+
+  const seenIds = new Set<string>();
+  const result: T[] = [];
+  for (const s of list) {
+    if (!s) continue;
+    const id = String(s.id || '').trim();
+    if (id && seenIds.has(id)) continue;
+
+    const company = String(s.companyName || '').trim();
+    const nameLower = String(s.name || '').trim().toLowerCase();
+    // Drop legacy ghost duplicates created without companyName when a full company record exists
+    if (!company && nameLower && agentNamesWithCompany.has(nameLower)) {
+      continue;
+    }
+
+    if (id) seenIds.add(id);
+    result.push(s);
+  }
+  return result;
+}
+
 // Suppliers (v1 + v2)
 export const supplierApi = {
   getSuppliers: async () => {
     const res = await api.get('/suppliers');
-    return res.data;
+    return sanitizeSupplierList(Array.isArray(res.data) ? res.data : []);
   },
   getSupplierById: async (id: string) => {
     const res = await api.get(`/suppliers/${id}`);

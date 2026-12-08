@@ -649,7 +649,7 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({ onDataCh
         balancePayable: Number(createdSupplierFromDb.balancePayable)
       };
 
-      PharmacyService.addSupplier(createdSupplier);
+      await PharmacyService.addSupplier(createdSupplier, true);
       refreshData();
       setSelectedSupplierForLedger(createdSupplier.id);
       setPoSupplierId(createdSupplier.id);

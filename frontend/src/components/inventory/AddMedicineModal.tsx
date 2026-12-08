@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Barcode, Sparkles, AlertTriangle, Camera } from 'lucide-react';
 import { Medicine, MedicineCategory, Supplier } from '../../types/pharmacy';
 import { PharmacyService } from '../../services/pharmacyService';
+import { sanitizeSupplierList } from '../../lib/api';
 import { CameraBarcodeScanner } from '../common/CameraBarcodeScanner';
 
 interface AddMedicineModalProps {
@@ -48,8 +49,16 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showBarcodeCamera, setShowBarcodeCamera] = useState(false);
 
-  const supplierOptions =
-    suppliers && suppliers.length > 0 ? suppliers : PharmacyService.getSuppliers();
+  const rawSuppliers = sanitizeSupplierList(
+    suppliers && suppliers.length > 0 ? suppliers : PharmacyService.getSuppliers()
+  );
+  const seenCompanyKeys = new Set<string>();
+  const supplierOptions = rawSuppliers.filter((sup) => {
+    const key = String(sup.companyName || sup.name || '').trim().toLowerCase();
+    if (!key || seenCompanyKeys.has(key)) return false;
+    seenCompanyKeys.add(key);
+    return true;
+  });
 
   useEffect(() => {
     if (!isOpen) {
@@ -342,11 +351,19 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
                 className={inputBaseCls}
               />
               <datalist id="add-med-registered-suppliers">
-                {supplierOptions.map((sup) => (
-                  <option key={sup.id} value={sup.companyName || sup.name}>
-                    {sup.companyName || sup.name} ({sup.name})
-                  </option>
-                ))}
+                {supplierOptions.map((sup) => {
+                  const companyLabel = (sup.companyName || sup.name || '').trim();
+                  const agentLabel = (sup.name || '').trim();
+                  const showAgent =
+                    Boolean(sup.companyName?.trim()) &&
+                    Boolean(agentLabel) &&
+                    companyLabel.toLowerCase() !== agentLabel.toLowerCase();
+                  return (
+                    <option key={sup.id} value={companyLabel}>
+                      {showAgent ? `Agent: ${agentLabel}` : companyLabel}
+                    </option>
+                  );
+                })}
               </datalist>
             </div>
 
