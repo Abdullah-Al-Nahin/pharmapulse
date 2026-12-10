@@ -26,6 +26,9 @@ const STORAGE_KEYS = {
 
 type CustomerListener = () => void;
 
+const isDummyWalkIn = (c: any): boolean =>
+  !c || c.id === 'cust-walkin' || c.email === 'walkin@pharmapulse.bd';
+
 export class CustomerService {
   private static listeners: CustomerListener[] = [];
   private static isEmitting = false;
@@ -85,9 +88,16 @@ export class CustomerService {
     this.isSyncing = true;
     try {
       const dbCustomers = await customerApi.getCustomers();
-      if (Array.isArray(dbCustomers) && dbCustomers.length > 0) {
+      if (Array.isArray(dbCustomers)) {
+        const cleanDb = dbCustomers.filter((c: any) => !isDummyWalkIn(c));
+        const dbIds = new Set(cleanDb.map((c: any) => c.id));
+        const existingLocal = this.getLocal<Customer[]>(STORAGE_KEYS.CUSTOMERS, []);
+        const localOnly = existingLocal.filter(
+          (c) => !isDummyWalkIn(c) && String(c.id || '').startsWith('cust-') && !dbIds.has(c.id)
+        );
+        const merged = [...localOnly, ...cleanDb];
         const current = localStorage.getItem(STORAGE_KEYS.CUSTOMERS);
-        const next = JSON.stringify(dbCustomers);
+        const next = JSON.stringify(merged);
         if (current !== next) {
           localStorage.setItem(STORAGE_KEYS.CUSTOMERS, next);
           this.emitChange();
@@ -110,8 +120,15 @@ export class CustomerService {
     }
 
     try {
-      if (!localStorage.getItem(STORAGE_KEYS.CUSTOMERS)) {
+      const rawCustomers = localStorage.getItem(STORAGE_KEYS.CUSTOMERS);
+      if (!rawCustomers) {
         localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(INITIAL_CUSTOMERS));
+      } else {
+        const parsed = JSON.parse(rawCustomers);
+        if (Array.isArray(parsed) && parsed.some((c) => isDummyWalkIn(c))) {
+          const cleaned = parsed.filter((c) => !isDummyWalkIn(c));
+          localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(cleaned));
+        }
       }
       if (!localStorage.getItem(STORAGE_KEYS.CUSTOMER_LEDGERS)) {
         localStorage.setItem(STORAGE_KEYS.CUSTOMER_LEDGERS, JSON.stringify(INITIAL_CUSTOMER_LEDGERS));
@@ -160,7 +177,9 @@ export class CustomerService {
   // ==========================================
   public static getCustomers(): Customer[] {
     this.initialize();
-    return this.getLocal<Customer[]>(STORAGE_KEYS.CUSTOMERS, INITIAL_CUSTOMERS);
+    return this.getLocal<Customer[]>(STORAGE_KEYS.CUSTOMERS, INITIAL_CUSTOMERS).filter(
+      (c) => !isDummyWalkIn(c)
+    );
   }
 
   public static getCustomerById(id: string): Customer | undefined {

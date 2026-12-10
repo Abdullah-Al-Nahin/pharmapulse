@@ -41,25 +41,7 @@ export const TIER_PRICE_RULES: TierPriceRule[] = [
   },
 ];
 
-export const INITIAL_CUSTOMERS: Customer[] = [
-  {
-    id: 'cust-walkin',
-    name: 'Walk-In Customer',
-    phone: '01700-000000',
-    email: 'walkin@pharmapulse.bd',
-    address: 'Counter Direct, Dhaka',
-    customerType: 'retail',
-    pricingTier: 'retail',
-    creditLimit: 0,
-    outstandingBalance: 0,
-    loyaltyPoints: 0,
-    totalSpent: 0,
-    totalOrders: 0,
-    status: 'active',
-    notes: 'Default walk-in counter profile',
-    createdAt: '2026-01-01',
-  },
-];
+export const INITIAL_CUSTOMERS: Customer[] = [];
 
 export const INITIAL_CUSTOMER_LEDGERS: CustomerLedgerEntry[] = [];
 export const INITIAL_LOYALTY_TRANSACTIONS: LoyaltyTransaction[] = [];

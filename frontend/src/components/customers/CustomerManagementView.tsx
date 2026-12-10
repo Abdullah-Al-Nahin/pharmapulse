@@ -248,7 +248,7 @@ export const CustomerManagementView: React.FC = () => {
           </div>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-black font-mono text-rose-600 dark:text-rose-400">
-              ${totalReceivablesDue.toFixed(2)}
+              ৳{totalReceivablesDue.toFixed(2)}
             </span>
             <span className="text-[11px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded dark:text-rose-400 dark:bg-rose-950/40">
               {customersWithDueCount} Due Accounts
@@ -479,7 +479,7 @@ export const CustomerManagementView: React.FC = () => {
                       {/* Outstanding Due */}
                       <td className="py-3 px-4 text-right font-mono whitespace-nowrap">
                         <span className={`font-bold text-sm ${(cust.outstandingBalance ?? 0) > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
-                          ${(cust.outstandingBalance ?? 0).toFixed(2)}
+                          ৳{(cust.outstandingBalance ?? 0).toFixed(2)}
                         </span>
                         {isOverCredit && (
                           <span className="block text-[10px] text-rose-600 font-bold dark:text-rose-400">
@@ -491,7 +491,7 @@ export const CustomerManagementView: React.FC = () => {
                       {/* Credit Limit & Bar */}
                       <td className="py-3 px-4 text-right font-mono whitespace-nowrap">
                         <span className="font-bold text-slate-800 dark:text-slate-100">
-                          ${(cust.creditLimit ?? 0).toFixed(2)}
+                          ৳{(cust.creditLimit ?? 0).toFixed(2)}
                         </span>
                         {cust.creditLimit > 0 && (
                           <div className="w-24 ml-auto mt-1 flex items-center gap-1.5">
@@ -514,7 +514,7 @@ export const CustomerManagementView: React.FC = () => {
                           {cust.loyaltyPoints} <span className="text-[10px] font-normal text-slate-400">Pts</span>
                         </span>
                         <div className="text-[10px] text-emerald-600 dark:text-emerald-400">
-                          ≈ ${(cust.loyaltyPoints * loyaltyConfig.redemptionRatePerPoint).toFixed(2)}
+                          ≈ ৳{(cust.loyaltyPoints * loyaltyConfig.redemptionRatePerPoint).toFixed(2)}
                         </div>
                       </td>
 
