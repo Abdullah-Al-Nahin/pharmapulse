@@ -11,5 +11,6 @@ router.get('/', MedicineController.getAll);
 router.get('/:id', MedicineController.getById);
 router.post('/', MedicineController.create);
 router.put('/:id', MedicineController.update);
+router.delete('/:id', MedicineController.remove);
 
 export default router;

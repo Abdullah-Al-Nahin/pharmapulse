@@ -252,6 +252,22 @@ export class MedicineService {
     });
   }
 
+  static async deleteMedicine(id: string) {
+    return prisma.$transaction(async (tx) => {
+      await tx.batch.updateMany({
+        where: { productId: id },
+        data: { currentStock: 0, status: 'DEPLETED' },
+      });
+
+      await tx.product.update({
+        where: { id },
+        data: { isActive: false, barcode: null },
+      });
+
+      return { success: true, id };
+    });
+  }
+
   static async getInventorySummary() {
     const [totalProducts, lowStockProducts, expiringBatches, totalStockValue] = await Promise.all([
       prisma.product.count({ where: { isActive: true } }),

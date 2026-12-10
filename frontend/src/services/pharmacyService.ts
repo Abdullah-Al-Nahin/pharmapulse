@@ -317,7 +317,9 @@ export class PharmacyService {
       ]);
 
       const batchMetaMap = getBatchMetaMap();
-      const rawBatches = apiBatches.length > 0 ? apiBatches : (cleared.batches ? [] : INITIAL_BATCHES);
+      const rawBatches = (apiBatches.length > 0 ? apiBatches : (cleared.batches ? [] : INITIAL_BATCHES)).filter(
+        (b: any) => b?.product?.isActive !== false
+      );
       const mappedApiBatches = rawBatches.map((b: any) => {
         const medId = b.medicineId || b.productId;
         const batchNoLower = String(b.batchNumber || '').toLowerCase();
@@ -1198,6 +1200,58 @@ export class PharmacyService {
 
     this.emitChange();
     return updatedMed;
+  }
+
+  public static async deleteMedicineMaster(id: string): Promise<void> {
+    const targetMed = this.cache.medicines.find((m) => m.id === id) || null;
+    const linkedBatches = this.cache.batches.filter((b) => b.medicineId === id);
+
+    if (isUuid(id)) {
+      await inventoryApi.updateMedicine(id, { isActive: false, barcode: null });
+      const uuidBatches = linkedBatches.filter((b) => isUuid(b.id));
+      if (uuidBatches.length > 0) {
+        await Promise.all(
+          uuidBatches.map((b) =>
+            batchApi.updateBatch(b.id, { currentStock: 0, status: 'DEPLETED' }).catch(() => null)
+          )
+        );
+      }
+    }
+
+    this.cache.medicines = this.cache.medicines.filter((m) => m.id !== id);
+    this.cache.batches = this.cache.batches.filter((b) => b.medicineId !== id);
+    setLocalItem(STORAGE_KEYS.MEDICINES, this.cache.medicines);
+    setLocalItem(STORAGE_KEYS.BATCHES, this.cache.batches);
+
+    try {
+      if (typeof window !== 'undefined') {
+        const priceMap = getMasterPricingMap();
+        if (priceMap[id]) {
+          delete priceMap[id];
+          localStorage.setItem(STORAGE_KEYS.MASTER_PRICING, JSON.stringify(priceMap));
+        }
+        const metaMap = getMedicineOverridesMap();
+        if (metaMap[id]) {
+          delete metaMap[id];
+          localStorage.setItem(STORAGE_KEYS.MEDICINE_OVERRIDES, JSON.stringify(metaMap));
+        }
+      }
+    } catch {}
+
+    AuditService.recordAuditLog({
+      userId: 'current-user',
+      userName: 'Super Admin / Admin',
+      userRole: 'Admin',
+      action: 'DELETE',
+      module: 'inventory',
+      targetEntityId: id,
+      targetEntityType: 'Medicine',
+      summary: `Removed medicine master${targetMed?.name ? `: ${targetMed.name}` : ''}`,
+      beforeState: targetMed,
+      afterState: null,
+    });
+
+    this.emitChange();
   }
 
   public static async updateMedicine(med: Medicine): Promise<void> {

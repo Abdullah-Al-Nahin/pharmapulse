@@ -48,6 +48,15 @@ export class MedicineController {
     }
   }
 
+  static async remove(req: Request, res: Response) {
+    try {
+      const result = await MedicineService.deleteMedicine(req.params.id);
+      res.json(result);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  }
+
   static async getSummary(req: Request, res: Response) {
     try {
       const summary = await MedicineService.getInventorySummary();

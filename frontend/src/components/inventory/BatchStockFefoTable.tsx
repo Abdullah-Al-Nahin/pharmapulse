@@ -17,7 +17,8 @@ import {
   Sparkles,
   HelpCircle,
   Tag,
-  Pencil
+  Pencil,
+  Trash2
 } from 'lucide-react';
 import { Medicine, Batch } from '../../types/pharmacy';
 import { MaskedCost } from '../common/PermissionGuard';
@@ -37,6 +38,7 @@ interface BatchStockFefoTableProps {
   onDeductBatch?: (med: Medicine, batch: Batch) => void;
   canEditMedicine?: boolean;
   onEditMedicine?: (med: Medicine) => void;
+  onDeleteMedicine?: (med: Medicine) => void;
 }
 
 export const BatchStockFefoTable: React.FC<BatchStockFefoTableProps> = ({
@@ -52,7 +54,8 @@ export const BatchStockFefoTable: React.FC<BatchStockFefoTableProps> = ({
   onRelocateBatch,
   onDeductBatch,
   canEditMedicine = false,
-  onEditMedicine
+  onEditMedicine,
+  onDeleteMedicine
 }) => {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
@@ -277,19 +280,37 @@ export const BatchStockFefoTable: React.FC<BatchStockFefoTableProps> = ({
                 {/* Medicine Header Row */}
                 <div className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-slate-50/50 dark:bg-slate-900/70">
                   <div className="flex items-start gap-3 flex-1 min-w-0">
-                    {canEditMedicine && onEditMedicine && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onEditMedicine(medicine);
-                        }}
-                        title="Edit Medicine Details (Admin / Super Admin)"
-                        className="mt-0.5 shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 text-[11px] font-bold transition shadow-2xs cursor-pointer"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                        <span>Edit</span>
-                      </button>
+                    {canEditMedicine && (onEditMedicine || onDeleteMedicine) && (
+                      <div className="mt-0.5 shrink-0 flex sm:flex-col gap-1.5">
+                        {onEditMedicine && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onEditMedicine(medicine);
+                            }}
+                            title="Edit Medicine Details (Admin / Super Admin)"
+                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 text-[11px] font-bold transition shadow-2xs cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                        )}
+                        {onDeleteMedicine && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteMedicine(medicine);
+                            }}
+                            title="Remove Medicine (Admin / Super Admin)"
+                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 text-[11px] font-bold transition shadow-2xs cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Remove</span>
+                          </button>
+                        )}
+                      </div>
                     )}
                     <div className="flex-1 min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">

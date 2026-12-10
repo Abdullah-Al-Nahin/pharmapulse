@@ -20,7 +20,8 @@ import {
   ClipboardCheck,
   PackageCheck,
   Barcode,
-  Pencil
+  Pencil,
+  Trash2
 } from 'lucide-react';
 import { Medicine, Batch, Supplier } from '../../types/pharmacy';
 import { MaskedCost, PermissionGuard } from '../common/PermissionGuard';
@@ -180,9 +181,12 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
   // Accordion expanded medicine IDs
   const [expandedMedIds, setExpandedMedIds] = useState<Set<string>>(new Set());
 
-  // Add/Edit Medicine Master Modal & Invoice-Wise Inward Batch Modal
+  // Add/Edit/Delete Medicine Master Modal & Invoice-Wise Inward Batch Modal
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingMed, setEditingMed] = useState<Medicine | null>(null);
+  const [deleteTargetMed, setDeleteTargetMed] = useState<Medicine | null>(null);
+  const [isDeletingMed, setIsDeletingMed] = useState(false);
+  const [deleteMedError, setDeleteMedError] = useState<string | null>(null);
   const [inwardModalOpen, setInwardModalOpen] = useState(false);
 
   // Selected medicine for Invoice-Wise Inward Batch Modal
@@ -202,7 +206,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
       ]);
       
       // Map backend batches first so product price fallback can inspect batch pricing as well
-      const mappedApiBatches: Batch[] = (batchesData || []).map((b: any) => {
+      const mappedApiBatches: Batch[] = (batchesData || [])
+        .filter((b: any) => b?.product?.isActive !== false)
+        .map((b: any) => {
         const medId = b.productId || b.medicineId;
         const batchMeta = PharmacyService.getBatchMetaOverride(b.id, medId, b.batchNumber);
         return {
@@ -372,6 +378,23 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
     });
   }, [medicines, search, categoryFilter, stockFilter, medStockMap]);
 
+  const handleConfirmDeleteMedicine = async () => {
+    if (!deleteTargetMed) return;
+    setIsDeletingMed(true);
+    setDeleteMedError(null);
+    try {
+      await PharmacyService.deleteMedicineMaster(deleteTargetMed.id);
+      setDeleteTargetMed(null);
+      await refreshData();
+    } catch (err: any) {
+      setDeleteMedError(
+        err?.response?.data?.error || err?.message || 'Failed to remove medicine. Please try again.'
+      );
+    } finally {
+      setIsDeletingMed(false);
+    }
+  };
+
   // Submit Stock Deduction / Write-off
   const handleDeductSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -535,6 +558,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
             setEditingMed(med);
             setShowAddModal(true);
           }}
+          onDeleteMedicine={(med) => {
+            setDeleteMedError(null);
+            setDeleteTargetMed(med);
+          }}
         />
       )}
 
@@ -651,21 +678,35 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
               <div key={med.id} className="transition-colors hover:bg-slate-50/50 dark:hover:bg-slate-800/60">
                 {/* Main Row */}
                 <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  {/* Left: Edit (Admin / Super Admin) + Info */}
+                  {/* Left: Edit / Remove (Admin / Super Admin) + Info */}
                   <div className="flex items-start gap-3 flex-1 min-w-0">
                     {canEditMedicine && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingMed(med);
-                          setShowAddModal(true);
-                        }}
-                        title="Edit Medicine Details (Admin / Super Admin)"
-                        className="mt-0.5 shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 text-[11px] font-bold transition shadow-2xs cursor-pointer"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                        <span>Edit</span>
-                      </button>
+                      <div className="mt-0.5 shrink-0 flex sm:flex-col gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingMed(med);
+                            setShowAddModal(true);
+                          }}
+                          title="Edit Medicine Details (Admin / Super Admin)"
+                          className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 text-[11px] font-bold transition shadow-2xs cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteMedError(null);
+                            setDeleteTargetMed(med);
+                          }}
+                          title="Remove Medicine (Admin / Super Admin)"
+                          className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 text-[11px] font-bold transition shadow-2xs cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Remove</span>
+                        </button>
+                      </div>
                     )}
                     <div className="flex-1 min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -961,6 +1002,85 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
         initialMedicine={batchModalMed}
         onSaved={refreshData}
       />
+
+      {/* --- REMOVE MEDICINE CONFIRMATION MODAL (Admin / Super Admin) --- */}
+      {deleteTargetMed && (() => {
+        const targetStock = medStockMap[deleteTargetMed.id] || { totalStock: 0, activeBatches: [] };
+        return (
+          <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true">
+            <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-rose-200 dark:border-rose-900">
+              <div className="bg-rose-900 dark:bg-rose-950 text-white px-5 py-3.5 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Trash2 className="w-4 h-4 text-rose-300" />
+                  <div>
+                    <h3 className="text-sm font-bold text-white">Remove Medicine</h3>
+                    <p className="text-[11px] text-rose-200">Admin / Super Admin Duplicate & Catalog Cleanup</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isDeletingMed}
+                  onClick={() => setDeleteTargetMed(null)}
+                  className="text-rose-200 hover:text-white cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4 text-xs">
+                <p className="text-slate-600 dark:text-slate-300">
+                  Are you sure you want to remove this medicine from the catalog and active inventory?
+                </p>
+
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-1">
+                  <div className="text-sm font-bold text-slate-900 dark:text-white">{deleteTargetMed.name}</div>
+                  <div className="text-slate-500 dark:text-slate-400">
+                    Generic: <strong className="text-slate-700 dark:text-slate-200">{deleteTargetMed.genericName}</strong>
+                  </div>
+                  <div className="text-slate-500 dark:text-slate-400">
+                    Company: <strong className="text-slate-700 dark:text-slate-200">{deleteTargetMed.manufacturer}</strong> • Batches: <strong>{targetStock.activeBatches.length}</strong> • Stock: <strong>{targetStock.totalStock} {deleteTargetMed.unitOfMeasure}s</strong>
+                  </div>
+                </div>
+
+                {targetStock.totalStock > 0 && (
+                  <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 flex items-start gap-2 font-semibold">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <span>
+                      Warning: This entry still has {targetStock.totalStock} {deleteTargetMed.unitOfMeasure}(s) in active stock. Removing it will deplete its linked batches and hide it from POS.
+                    </span>
+                  </div>
+                )}
+
+                {deleteMedError && (
+                  <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200 font-semibold">
+                    {deleteMedError}
+                  </div>
+                )}
+
+                <div className="pt-2 flex justify-end gap-2 border-t border-slate-200 dark:border-slate-800">
+                  <button
+                    type="button"
+                    disabled={isDeletingMed}
+                    onClick={() => setDeleteTargetMed(null)}
+                    className="px-4 py-2 border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg font-semibold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isDeletingMed}
+                    onClick={handleConfirmDeleteMedicine}
+                    className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded-lg font-bold shadow-xs flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{isDeletingMed ? 'Removing...' : 'Remove Medicine'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* --- DEDUCT BATCH MODAL --- */}
       {deductModal && (
