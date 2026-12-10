@@ -9,7 +9,7 @@ export class BatchController {
         productId: productId as string,
         status: status as string,
         skip: skip ? parseInt(skip as string) : 0,
-        take: take ? parseInt(take as string) : 200,
+        take: take ? parseInt(take as string) : 10000,
       });
       res.json(batches);
     } catch (error: any) {

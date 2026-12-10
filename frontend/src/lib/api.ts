@@ -70,7 +70,7 @@ api.interceptors.response.use(
 // Medicines (v1 + v2)
 export const inventoryApi = {
   getMedicines: async (params?: any) => {
-    const res = await api.get('/medicines', { params });
+    const res = await api.get('/medicines', { params: { take: 10000, ...params } });
     return res.data;
   },
   getMedicineById: async (id: string) => {
@@ -102,7 +102,7 @@ export const inventoryApi = {
 // Batches (v1 + v2)
 export const batchApi = {
   getBatches: async (params?: any) => {
-    const res = await api.get('/batches', { params });
+    const res = await api.get('/batches', { params: { take: 10000, ...params } });
     return res.data;
   },
   getBatchesForMedicine: async (productId: string) => {

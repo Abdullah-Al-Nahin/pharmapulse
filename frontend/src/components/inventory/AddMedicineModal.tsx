@@ -139,14 +139,41 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
         });
 
   const isEditMode = Boolean(editingMedicine);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const wasOpenRef = useRef(false);
+  const lastEditIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseRef.current();
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) {
+      wasOpenRef.current = false;
+      lastEditIdRef.current = null;
       setShowBarcodeCamera(false);
       setShowCompanyMenu(false);
       setCompanyTyped(false);
       return;
     }
+
+    const currentEditId = editingMedicine?.id ?? null;
+    const justOpened = !wasOpenRef.current;
+    const editTargetChanged = currentEditId !== lastEditIdRef.current;
+
+    if (!justOpened && !editTargetChanged) {
+      return;
+    }
+
+    wasOpenRef.current = true;
+    lastEditIdRef.current = currentEditId;
+
     setErrorMsg(null);
     setShowCompanyMenu(false);
     setCompanyTyped(false);
@@ -180,12 +207,7 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
       dt.setFullYear(dt.getFullYear() + 2);
       setOpeningExpiry(dt.toISOString().split('T')[0]);
     }
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onEsc);
-    return () => window.removeEventListener('keydown', onEsc);
-  }, [isOpen, editingMedicine, onClose]);
+  }, [isOpen, editingMedicine]);
 
   if (!isOpen) return null;
 

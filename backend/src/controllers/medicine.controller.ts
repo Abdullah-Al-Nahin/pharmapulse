@@ -11,7 +11,7 @@ export class MedicineController {
         lowStock: lowStock === 'true',
         requiresPrescription: requiresPrescription === 'true' ? true : requiresPrescription === 'false' ? false : undefined,
         skip: skip ? parseInt(skip as string) : 0,
-        take: take ? parseInt(take as string) : 100,
+        take: take ? parseInt(take as string) : 10000,
       });
       res.json(medicines);
     } catch (error: any) {
