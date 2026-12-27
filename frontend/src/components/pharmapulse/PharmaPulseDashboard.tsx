@@ -285,6 +285,7 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
 
   // Modals & Power UI states
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [inventorySearchTarget, setInventorySearchTarget] = useState<{ query: string; nonce: number } | null>(null);
   const [isMobileCheckoutOpen, setIsMobileCheckoutOpen] = useState(false);
   const [isCompactPos, setIsCompactPos] = useState<boolean>(() => {
     try {
@@ -1345,6 +1346,38 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
           onOpenInventoryAnomalies={() => setIsAnomalyModalOpen(true)}
           onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+          activeTab={activeTab}
+          onQuickAddMedicine={(med, fefoBatch, totalStock) => {
+            if (!fefoBatch || totalStock <= 0) {
+              addToast(`"${med.name}" is out of stock`, 'error');
+              return;
+            }
+            setActiveTab('pos');
+            handleFastAddItem(
+              med.name,
+              Number(fefoBatch.sellingPrice) || Number(med.sellingPrice || med.mrp) || 0,
+              fefoBatch.batchNumber,
+              fefoBatch.expiryDate,
+              false,
+              {
+                medicineId: med.id,
+                batchId: fefoBatch.id,
+                sub: med.genericName || med.strength || '',
+                company: med.manufacturer || '',
+                isColdChain: (med.rackLocation || '').toLowerCase().includes('fridge'),
+                storageTemp: med.rackLocation || 'Room Temp',
+                isRxRequired: med.requiresPrescription || false,
+                purchasePrice: Number(fefoBatch.purchasePrice) || Number(med.purchasePrice) || 0,
+                stock: totalStock,
+                barcode: med.barcode || med.sku,
+                packSize: med.packSize || 10,
+              }
+            );
+          }}
+          onInspectMedicineInInventory={(med) => {
+            setInventorySearchTarget({ query: med.name, nonce: Date.now() });
+            setActiveTab('inventory');
+          }}
           isCompactPos={isCompactPos}
           onToggleCompactPos={handleToggleCompactPos}
           anomalyCount={3}
@@ -1568,7 +1601,7 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
 
           {activeTab === 'inventory' && (
             <div className="w-full">
-              <InventoryView />
+              <InventoryView externalSearch={inventorySearchTarget} />
             </div>
           )}
 

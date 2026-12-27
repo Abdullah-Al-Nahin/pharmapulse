@@ -39,6 +39,7 @@ interface BatchStockFefoTableProps {
   canEditMedicine?: boolean;
   onEditMedicine?: (med: Medicine) => void;
   onDeleteMedicine?: (med: Medicine) => void;
+  externalSearch?: { query: string; nonce: number } | null;
 }
 
 export const BatchStockFefoTable: React.FC<BatchStockFefoTableProps> = ({
@@ -55,12 +56,20 @@ export const BatchStockFefoTable: React.FC<BatchStockFefoTableProps> = ({
   onDeductBatch,
   canEditMedicine = false,
   onEditMedicine,
-  onDeleteMedicine
+  onDeleteMedicine,
+  externalSearch
 }) => {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [stockStatusFilter, setStockStatusFilter] = useState<'all' | 'low_stock' | 'cold_chain' | 'near_expiry'>('all');
   const [expandedMedIds, setExpandedMedIds] = useState<Set<string>>(new Set());
+
+  React.useEffect(() => {
+    if (!externalSearch) return;
+    setSearch(externalSearch.query);
+    setCategoryFilter('All');
+    setStockStatusFilter('all');
+  }, [externalSearch]);
 
   const todayStr = new Date().toISOString().split('T')[0];
 

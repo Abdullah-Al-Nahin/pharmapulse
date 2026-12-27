@@ -52,9 +52,10 @@ import {
 
 interface InventoryViewProps {
   onDataChanged?: () => void;
+  externalSearch?: { query: string; nonce: number } | null;
 }
 
-export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) => {
+export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged, externalSearch }) => {
   const { canViewCosts } = usePermission();
   const { currentUser, isSuperAdmin } = useAuth();
   const roleCodeLower = (currentUser?.roleCode || '').toLowerCase();
@@ -79,6 +80,12 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
   const [activeModule, setActiveModule] = useState<
     'batch_fefo' | 'master_catalog' | 'eoq_analytics' | 'segregation' | 'transfers' | 'rack_bins'
   >('batch_fefo');
+
+  useEffect(() => {
+    if (!externalSearch) return;
+    setActiveModule('batch_fefo');
+    setSearch(externalSearch.query);
+  }, [externalSearch]);
 
   // Sub-component state
   const [quarantineRecords, setQuarantineRecords] = useState<QuarantineRecord[]>(() => InventoryAdvancedService.getQuarantineRecords());
@@ -562,6 +569,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onDataChanged }) =
             setDeleteMedError(null);
             setDeleteTargetMed(med);
           }}
+          externalSearch={externalSearch}
         />
       )}
 

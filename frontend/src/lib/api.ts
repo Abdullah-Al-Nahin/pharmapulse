@@ -69,8 +69,8 @@ api.interceptors.response.use(
 
 // Medicines (v1 + v2)
 export const inventoryApi = {
-  getMedicines: async (params?: any) => {
-    const res = await api.get('/medicines', { params: { take: 10000, ...params } });
+  getMedicines: async (params?: any, config?: { signal?: AbortSignal }) => {
+    const res = await api.get('/medicines', { params: { take: 10000, ...params }, ...(config || {}) });
     return res.data;
   },
   getMedicineById: async (id: string) => {
