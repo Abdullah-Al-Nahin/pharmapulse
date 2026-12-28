@@ -96,13 +96,21 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
   const { canViewProfits, canViewCosts, currentUser } = useAuth();
   const [showProfitBreakdown, setShowProfitBreakdown] = useState<boolean>(true);
   const autoScanTimerRef = useRef<number | null>(null);
+  const omniboxContainerRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (omniboxContainerRef.current && !omniboxContainerRef.current.contains(e.target as Node)) {
+        onSetShowSearchDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
     return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
       if (autoScanTimerRef.current !== null) {
         window.clearTimeout(autoScanTimerRef.current);
       }
     };
-  }, []);
+  }, [onSetShowSearchDropdown]);
   const [showGenericComp, setShowGenericComp] = useState<boolean>(true);
   const [locale, setLocaleState] = useState<'en' | 'bn'>(() => getCurrentLocale());
   React.useEffect(() => subscribeLocale((l) => setLocaleState(l)), []);
@@ -244,7 +252,7 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
           (m.sku && m.sku.toLowerCase().includes(q))
         );
       })
-    : inStockCatalog;
+    : [];
 
   const triggerBarcodeOrItemAdd = useCallback(
     (rawQuery: string, exactBarcodeOnly: boolean): boolean => {
@@ -357,7 +365,11 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
               const i = hotkeyIds.indexOf(id);
               if (e.key === 'ArrowRight') {
                 e.preventDefault();
-                focusEl(hotkeyIds[(i + 1) % hotkeyIds.length], false);
+                if (i === hotkeyIds.length - 1) {
+                  focusFirstAvailable(['customer-phone-input', 'pay-method-cash']);
+                } else {
+                  focusEl(hotkeyIds[i + 1], false);
+                }
               } else if (e.key === 'ArrowLeft') {
                 e.preventDefault();
                 focusEl(hotkeyIds[(i - 1 + hotkeyIds.length) % hotkeyIds.length], false);
@@ -470,7 +482,7 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
       </div>
 
       {/* Omnibox Search Section with Dropdown & Fast Add Pills */}
-      <div className={`${isCompact ? 'p-2.5 gap-2' : 'p-4 gap-3'} rounded-2xl bg-white dark:bg-[#161b26] border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col relative`}>
+      <div ref={omniboxContainerRef} className={`${isCompact ? 'p-2.5 gap-2' : 'p-4 gap-3'} rounded-2xl bg-white dark:bg-[#161b26] border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col relative`}>
         <div className="relative w-full">
           <div className={`flex items-center bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 ${isCompact ? 'px-3 py-1.5' : 'px-3.5 py-2.5'} transition-all focus-within:border-emerald-500 focus-within:bg-white dark:focus-within:bg-slate-800`}>
             <Barcode className="w-5 h-5 text-emerald-600 dark:text-emerald-400 mr-2.5 shrink-0" />
@@ -486,7 +498,7 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                   autoScanTimerRef.current = null;
                 }
                 onSearchChange(val);
-                onSetShowSearchDropdown(true);
+                onSetShowSearchDropdown(Boolean(val.trim()));
                 if (val.trim().length >= 6) {
                   autoScanTimerRef.current = window.setTimeout(() => {
                     autoScanTimerRef.current = null;
@@ -494,20 +506,24 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                   }, 80);
                 }
               }}
-              onFocus={() => onSetShowSearchDropdown(true)}
+              onFocus={() => {
+                if (searchQuery.trim()) onSetShowSearchDropdown(true);
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowDown') {
                   e.preventDefault();
-                  if (showSearchDropdown && filteredCatalog.length > 0) {
+                  if (showSearchDropdown && searchQuery.trim() && filteredCatalog.length > 0) {
                     focusEl('search-result-0', false);
                   } else {
                     focusFirstAvailable(['cart-qty-0', 'alt-drug-0', 'customer-phone-input']);
                   }
                 } else if (e.key === 'ArrowRight' && isCaretAtEnd(e.currentTarget)) {
                   e.preventDefault();
+                  onSetShowSearchDropdown(false);
                   focusFirstAvailable(['customer-phone-input', 'pay-method-cash']);
                 } else if (e.key === 'ArrowUp') {
                   e.preventDefault();
+                  onSetShowSearchDropdown(false);
                   focusEl('hotkey-f2', false);
                 } else if (e.key === 'Escape') {
                   if (autoScanTimerRef.current !== null) {
@@ -553,7 +569,7 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
           </div>
 
           {/* Search Results Dropdown with Rich Specialty Badges */}
-          {showSearchDropdown && filteredCatalog.length > 0 && (
+          {showSearchDropdown && searchQuery.trim().length > 0 && filteredCatalog.length > 0 && (
             <div className="absolute top-full left-0 right-0 mt-1.5 z-30 bg-white dark:bg-[#161b26] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl max-h-72 overflow-y-auto p-1.5 flex flex-col gap-1 animate-scale-in">
               {filteredCatalog.map((item, idx) => (
                 <div
@@ -603,6 +619,10 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                       } else {
                         focusEl('pos-omnibox-search');
                       }
+                    } else if (e.key === 'ArrowRight') {
+                      e.preventDefault();
+                      onSetShowSearchDropdown(false);
+                      focusFirstAvailable(['customer-phone-input', 'pay-method-cash']);
                     } else if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
                       onFastAddItem(item.name, item.price, item.batch, item.exp, item.isUrgent, {
@@ -1338,7 +1358,9 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                             focusFirstAvailable([`cart-sub-${idx}`, `cart-disc-${idx}`], false);
                           } else if (e.key === 'ArrowRight') {
                             e.preventDefault();
-                            focusFirstAvailable(['customer-phone-input', 'pay-method-cash']);
+                            if (idx === 0) focusFirstAvailable(['customer-phone-input', 'pay-method-cash']);
+                            else if (idx === 1) focusFirstAvailable(['checkout-special-disc', 'pay-method-cash']);
+                            else focusFirstAvailable(['pay-method-cash', 'checkout-dispense-btn']);
                           } else if (e.key === 'ArrowUp') {
                             e.preventDefault();
                             if (idx > 0) focusEl(`cart-del-${idx - 1}`, false);

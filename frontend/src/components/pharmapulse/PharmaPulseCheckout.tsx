@@ -355,7 +355,7 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
               onKeyDown={(e) => {
                 if (e.key === 'ArrowLeft' && isCaretAtStart(e.currentTarget)) {
                   e.preventDefault();
-                  focusFirstAvailable(['cart-disc-0', 'cart-qty-0', 'alt-drug-2', 'alt-drug-0', 'pos-omnibox-search']);
+                  focusFirstAvailable(['pos-omnibox-search', 'cart-del-0', 'cart-qty-0']);
                 } else if (e.key === 'ArrowRight' && isCaretAtEnd(e.currentTarget)) {
                   e.preventDefault();
                   focusEl('checkout-loyalty-btn', false);
@@ -493,7 +493,7 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                       focusEl('disc-mode-percent', false);
                     } else if (e.key === 'ArrowLeft' && isCaretAtStart(e.currentTarget)) {
                       e.preventDefault();
-                      focusFirstAvailable(['cart-disc-0', 'cart-qty-0', 'pos-omnibox-search']);
+                      focusFirstAvailable(['cart-del-0', 'cart-disc-0', 'cart-qty-0', 'pos-omnibox-search']);
                     }
                   }}
                   className="w-14 px-1.5 py-0.5 text-center font-mono font-bold text-xs bg-transparent text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
@@ -657,7 +657,7 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                   focusActivePaymentTarget('cash');
                 } else if (e.key === 'ArrowLeft') {
                   e.preventDefault();
-                  focusFirstAvailable(['cart-disc-0', 'cart-qty-0', 'pos-omnibox-search']);
+                  focusFirstAvailable(['cart-del-0', 'cart-disc-0', 'cart-qty-0', 'pos-omnibox-search']);
                 } else if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   onSelectPaymentMethod('cash');
@@ -862,6 +862,9 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                 if (e.key === 'ArrowUp') {
                   e.preventDefault();
                   focusEl(`mfs-prov-${mfsProvider}`, false);
+                } else if (e.key === 'ArrowLeft' && isCaretAtStart(e.currentTarget)) {
+                  e.preventDefault();
+                  focusFirstAvailable(['cart-del-0', 'cart-disc-0', 'cart-qty-0', 'pos-omnibox-search']);
                 } else if (e.key === 'ArrowDown' || e.key === 'Enter') {
                   e.preventDefault();
                   focusEl('checkout-dispense-btn', false);
@@ -907,6 +910,9 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                     if (e.key === 'ArrowRight' && isCaretAtEnd(e.currentTarget)) {
                       e.preventDefault();
                       focusEl('checkout-split-mfs');
+                    } else if (e.key === 'ArrowLeft' && isCaretAtStart(e.currentTarget)) {
+                      e.preventDefault();
+                      focusFirstAvailable(['cart-del-0', 'cart-disc-0', 'cart-qty-0', 'pos-omnibox-search']);
                     } else if (e.key === 'ArrowUp') {
                       e.preventDefault();
                       focusEl('pay-method-split', false);
@@ -1067,6 +1073,9 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                         if (e.key === 'ArrowUp') {
                           e.preventDefault();
                           focusFirstAvailable(['checkout-split-card', 'pay-method-due'], false);
+                        } else if (e.key === 'ArrowLeft' && isCaretAtStart(e.currentTarget)) {
+                          e.preventDefault();
+                          focusFirstAvailable(['cart-del-0', 'cart-disc-0', 'cart-qty-0', 'pos-omnibox-search']);
                         } else if (e.key === 'ArrowDown') {
                           e.preventDefault();
                           focusEl('checkout-admin-pin-btn', false);
@@ -1148,7 +1157,7 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                       focusFirstAvailable(['preset-exact', 'checkout-dispense-btn'], false);
                     } else if (e.key === 'ArrowLeft' && isCaretAtStart(e.currentTarget)) {
                       e.preventDefault();
-                      focusFirstAvailable(['cart-disc-0', 'cart-qty-0', 'pos-omnibox-search']);
+                      focusFirstAvailable(['cart-del-0', 'cart-disc-0', 'cart-qty-0', 'pos-omnibox-search']);
                     } else if (e.key === 'Enter') {
                       e.preventDefault();
                       onProcessDispense();
@@ -1214,9 +1223,10 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                     if (e.key === 'ArrowRight' && pIdx < arr.length - 1) {
                       e.preventDefault();
                       focusEl(arr[pIdx + 1].id, false);
-                    } else if (e.key === 'ArrowLeft' && pIdx > 0) {
+                    } else if (e.key === 'ArrowLeft') {
                       e.preventDefault();
-                      focusEl(arr[pIdx - 1].id, false);
+                      if (pIdx > 0) focusEl(arr[pIdx - 1].id, false);
+                      else focusFirstAvailable(['alt-drug-2', 'alt-drug-0', 'cart-del-0', 'pos-omnibox-search']);
                     } else if (e.key === 'ArrowUp') {
                       e.preventDefault();
                       focusEl('checkout-tendered-input');
@@ -1255,9 +1265,22 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
             </div>
           </div>
           <button
+            id="checkout-preview-memo-btn"
             type="button"
             onClick={onPrintThermal}
-            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-xs transition cursor-pointer"
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                focusFirstAvailable(['alt-drug-2', 'alt-drug-0', 'cart-del-0', 'pos-omnibox-search']);
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                focusFirstAvailable(['preset-exact', 'checkout-tendered-input', 'pay-method-cash'], false);
+              } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                focusEl('checkout-dispense-btn', false);
+              }
+            }}
+            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-xs focus:ring-2 focus:ring-emerald-400 focus:outline-none transition cursor-pointer"
           >
             Preview
           </button>
@@ -1296,7 +1319,7 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                 focusEl('checkout-thermal-btn', false);
               } else if (e.key === 'ArrowLeft') {
                 e.preventDefault();
-                focusFirstAvailable(['cart-disc-0', 'cart-qty-0', 'pos-omnibox-search']);
+                focusFirstAvailable(['alt-drug-2', 'alt-drug-0', 'cart-del-0', 'cart-qty-0', 'pos-omnibox-search']);
               }
             }}
             disabled={(paymentMethod === 'due_credit' || (paymentMethod === 'split' && splitDue > 0.01)) && !isDueAuthorized}
@@ -1326,6 +1349,9 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                 if (e.key === 'ArrowRight') {
                   e.preventDefault();
                   document.getElementById('checkout-hold-btn')?.focus();
+                } else if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  focusFirstAvailable(['alt-drug-2', 'alt-drug-0', 'cart-del-0', 'pos-omnibox-search']);
                 } else if (e.key === 'ArrowUp') {
                   e.preventDefault();
                   document.getElementById('checkout-dispense-btn')?.focus();
