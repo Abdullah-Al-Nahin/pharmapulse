@@ -84,7 +84,7 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
   specialDiscPercent,
   onChangeSpecialDiscPercent,
   onToggleSpecialDisc,
-  isVatEnabled = true,
+  isVatEnabled = false,
   onToggleVat,
   vatPercent = 5,
   onChangeVatPercent,
@@ -124,6 +124,10 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
   useEffect(() => {
     const subtotalChanged = Math.abs(subtotal - lastSyncedSubtotalRef.current) > 0.0001;
     lastSyncedSubtotalRef.current = subtotal;
+    if (specialDiscMode === 'taka' && specialDiscPercent === 0 && parseFloat(specialDiscTakaInput) > 0 && subtotalChanged) {
+      setSpecialDiscTakaInput('');
+      return;
+    }
     if (!subtotalChanged || specialDiscMode !== 'taka' || subtotal <= 0 || specialDiscTakaInput === '') {
       return;
     }
@@ -448,7 +452,9 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                   placeholder="0"
                   value={
                     specialDiscMode === 'percent'
-                      ? Number(specialDiscPercent.toFixed(2))
+                      ? specialDiscPercent > 0
+                        ? Number(specialDiscPercent.toFixed(2))
+                        : ''
                       : specialDiscTakaInput
                   }
                   onChange={(e) => {

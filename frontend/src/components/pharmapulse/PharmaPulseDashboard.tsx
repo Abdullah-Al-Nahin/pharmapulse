@@ -347,8 +347,8 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
 
   // Checkout calculations
   const [loyaltyApplied, setLoyaltyApplied] = useState(false);
-  const [specialDiscPercent, setSpecialDiscPercent] = useState<number>(5);
-  const [isVatEnabled, setIsVatEnabled] = useState<boolean>(true);
+  const [specialDiscPercent, setSpecialDiscPercent] = useState<number>(0);
+  const [isVatEnabled, setIsVatEnabled] = useState<boolean>(false);
   const [vatPercent, setVatPercent] = useState<number>(5);
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'mfs' | 'due_credit' | 'split'>('cash');
   const [mfsProvider, setMfsProvider] = useState<'bKash' | 'Nagad' | 'Rocket'>('bKash');
@@ -482,6 +482,9 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
     setCart([]);
     setSelectedDoctor(null);
     setIsPrescriptionHubSale(false);
+    setSpecialDiscPercent(0);
+    setIsVatEnabled(false);
+    setLoyaltyApplied(false);
     addToast('Prescription cart cleared', 'info');
   };
 
@@ -1111,6 +1114,9 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
     setCart([]);
     setSelectedDoctor(null);
     setIsPrescriptionHubSale(false);
+    setSpecialDiscPercent(0);
+    setIsVatEnabled(false);
+    setLoyaltyApplied(false);
 
     addToast(
       method === 'save_show'

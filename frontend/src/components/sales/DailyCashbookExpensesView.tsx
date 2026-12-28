@@ -744,9 +744,8 @@ export const DailyCashbookExpensesView: React.FC<DailyCashbookExpensesViewProps>
       setVaultTransfer(Number(savedClosing.vaultTransfer || 0));
       setDayClosingNotes(savedClosing.notes || '');
     } else {
-      const auto = autoAllocateDenominations(sheet.netClosingCashInHand);
-      setDenomCounts(auto.counts);
-      setLooseCoins(auto.looseCoins);
+      setDenomCounts(createEmptyDenominations());
+      setLooseCoins(0);
       setVaultTransfer(0);
       setDayClosingNotes('');
     }
@@ -1875,7 +1874,8 @@ export const DailyCashbookExpensesView: React.FC<DailyCashbookExpensesViewProps>
                       <input
                         type="number"
                         min={0}
-                        value={count}
+                        placeholder=""
+                        value={count > 0 ? count : ''}
                         onChange={(e) =>
                           setDenomCounts((prev) => ({
                             ...prev,
@@ -1899,7 +1899,8 @@ export const DailyCashbookExpensesView: React.FC<DailyCashbookExpensesViewProps>
                 type="number"
                 step="0.01"
                 min={0}
-                value={looseCoins}
+                placeholder=""
+                value={looseCoins > 0 ? looseCoins : ''}
                 onChange={(e) => setLooseCoins(Math.max(0, parseFloat(e.target.value) || 0))}
                 className="w-32 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono font-bold text-xs text-right"
               />
