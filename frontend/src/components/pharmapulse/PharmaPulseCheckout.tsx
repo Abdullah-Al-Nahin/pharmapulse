@@ -27,6 +27,7 @@ import { Customer } from '../../types/customer';
 import { useAuth } from '../../context/AuthContext';
 import { PharmacyService } from '../../services/pharmacyService';
 import { CustomerService } from '../../services/customerService';
+import { focusEl, focusFirstAvailable, isCaretAtEnd, isCaretAtStart } from '../../utils/posKeyboard';
 
 interface PharmaPulseCheckoutProps {
   subtotal: number;
@@ -171,6 +172,18 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
   const [adminPinError, setAdminPinError] = useState('');
 
   const isDueAuthorized = isAdmin || isAdminPinAuthorized;
+
+  const focusActivePaymentTarget = (method: 'cash' | 'card' | 'mfs' | 'due_credit' | 'split' = paymentMethod) => {
+    setTimeout(() => {
+      if (method === 'cash') focusFirstAvailable(['checkout-tendered-input', 'checkout-dispense-btn']);
+      else if (method === 'mfs') focusFirstAvailable(['checkout-mfs-trx', 'mfs-prov-bKash', 'checkout-dispense-btn']);
+      else if (method === 'split') focusFirstAvailable(['checkout-split-cash', 'checkout-dispense-btn']);
+      else if (method === 'due_credit') {
+        if (!isDueAuthorized) focusFirstAvailable(['checkout-admin-pin', 'checkout-dispense-btn']);
+        else focusEl('checkout-dispense-btn', false);
+      } else focusEl('checkout-dispense-btn', false);
+    }, 20);
+  };
 
   // Real-time Customer lookup based on phone input
   useEffect(() => {
@@ -340,32 +353,43 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
               value={customerPhone}
               onChange={(e) => setCustomerPhone(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'ArrowLeft' && (e.currentTarget.selectionStart === 0 || !customerPhone)) {
+                if (e.key === 'ArrowLeft' && isCaretAtStart(e.currentTarget)) {
                   e.preventDefault();
-                  const target = document.getElementById('cart-disc-0') || document.getElementById('cart-qty-0') || document.getElementById('alt-drug-2') || document.getElementById('alt-drug-0');
-                  target?.focus();
+                  focusFirstAvailable(['cart-disc-0', 'cart-qty-0', 'alt-drug-2', 'alt-drug-0', 'pos-omnibox-search']);
+                } else if (e.key === 'ArrowRight' && isCaretAtEnd(e.currentTarget)) {
+                  e.preventDefault();
+                  focusEl('checkout-loyalty-btn', false);
                 } else if (e.key === 'ArrowUp') {
                   e.preventDefault();
-                  const searchInput = document.querySelector('input[placeholder*="Scan Barcode"]') as HTMLInputElement | null;
-                  searchInput?.focus();
-                } else if (e.key === 'ArrowDown') {
+                  focusEl('pos-omnibox-search');
+                } else if (e.key === 'ArrowDown' || e.key === 'Enter') {
                   e.preventDefault();
-                  const specialDisc = document.getElementById('checkout-special-disc');
-                  if (specialDisc) specialDisc.focus();
-                  else document.getElementById('pay-method-cash')?.focus();
-                } else if (e.key === 'Enter') {
-                  e.preventDefault();
-                  const specialDisc = document.getElementById('checkout-special-disc');
-                  if (specialDisc) specialDisc.focus();
-                  else document.getElementById('pay-method-cash')?.focus();
+                  focusFirstAvailable(['checkout-special-disc', 'pay-method-cash']);
                 }
               }}
               className="flex-1 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs text-slate-800 dark:text-white outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
             />
             <button
+              id="checkout-loyalty-btn"
               onClick={onToggleLoyalty}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  focusEl('customer-phone-input');
+                } else if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  focusFirstAvailable(['checkout-special-disc', 'pay-method-cash']);
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  focusEl('pos-omnibox-search');
+                } else if (e.key === 'Enter') {
+                  e.preventDefault();
+                  onToggleLoyalty();
+                  focusFirstAvailable(['checkout-special-disc', 'pay-method-cash']);
+                }
+              }}
               disabled={!matchedCustomer || (matchedCustomer.loyaltyPoints || 0) <= 0}
-              className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition shadow-2xs whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition shadow-2xs whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
                 loyaltyApplied
                   ? 'bg-emerald-600 text-white border-emerald-600'
                   : matchedCustomer && (matchedCustomer.loyaltyPoints || 0) > 0
@@ -456,29 +480,49 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                       }
                     }
                   }}
+                  onFocus={(e) => e.currentTarget.select()}
                   onKeyDown={(e) => {
                     if (e.key === 'ArrowUp') {
                       e.preventDefault();
-                      document.getElementById('customer-phone-input')?.focus();
-                    } else if (e.key === 'ArrowDown') {
+                      focusEl('customer-phone-input');
+                    } else if (e.key === 'ArrowDown' || e.key === 'Enter') {
                       e.preventDefault();
-                      document.getElementById('pay-method-cash')?.focus();
-                    } else if (e.key === 'ArrowLeft' && (e.currentTarget.selectionStart === 0 || !e.currentTarget.value)) {
+                      focusEl('pay-method-cash', false);
+                    } else if (e.key === 'ArrowRight' && isCaretAtEnd(e.currentTarget)) {
                       e.preventDefault();
-                      const target = document.getElementById('cart-disc-0') || document.getElementById('cart-qty-0');
-                      target?.focus();
-                    } else if (e.key === 'Enter') {
+                      focusEl('disc-mode-percent', false);
+                    } else if (e.key === 'ArrowLeft' && isCaretAtStart(e.currentTarget)) {
                       e.preventDefault();
-                      document.getElementById('pay-method-cash')?.focus();
+                      focusFirstAvailable(['cart-disc-0', 'cart-qty-0', 'pos-omnibox-search']);
                     }
                   }}
                   className="w-14 px-1.5 py-0.5 text-center font-mono font-bold text-xs bg-transparent text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 />
                 <div className="flex items-center border-l border-slate-200 dark:border-slate-700">
                   <button
+                    id="disc-mode-percent"
                     type="button"
                     onClick={() => handleSwitchSpecialDiscMode('percent')}
-                    className={`px-1.5 py-0.5 text-[10px] font-extrabold transition cursor-pointer select-none ${
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowLeft') {
+                        e.preventDefault();
+                        focusEl('checkout-special-disc');
+                      } else if (e.key === 'ArrowRight') {
+                        e.preventDefault();
+                        focusEl('disc-mode-taka', false);
+                      } else if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        focusFirstAvailable(['checkout-vat-toggle', 'pay-method-cash'], false);
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        focusEl('customer-phone-input');
+                      } else if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleSwitchSpecialDiscMode('percent');
+                        focusEl('checkout-special-disc');
+                      }
+                    }}
+                    className={`px-1.5 py-0.5 text-[10px] font-extrabold transition cursor-pointer select-none focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
                       specialDiscMode === 'percent'
                         ? 'bg-emerald-500 text-white'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -488,9 +532,26 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                     %
                   </button>
                   <button
+                    id="disc-mode-taka"
                     type="button"
                     onClick={() => handleSwitchSpecialDiscMode('taka')}
-                    className={`px-1.5 py-0.5 text-[10px] font-extrabold transition cursor-pointer select-none ${
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowLeft') {
+                        e.preventDefault();
+                        focusEl('disc-mode-percent', false);
+                      } else if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        focusFirstAvailable(['checkout-vat-toggle', 'pay-method-cash'], false);
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        focusEl('customer-phone-input');
+                      } else if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleSwitchSpecialDiscMode('taka');
+                        focusEl('checkout-special-disc');
+                      }
+                    }}
+                    className={`px-1.5 py-0.5 text-[10px] font-extrabold transition cursor-pointer select-none focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
                       specialDiscMode === 'taka'
                         ? 'bg-emerald-500 text-white'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -517,9 +578,23 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
             <div className="flex items-center gap-1.5">
               <span>VAT / Govt Tax ({vatPercent}%)</span>
               <button
+                id="checkout-vat-toggle"
                 type="button"
                 onClick={onToggleVat}
-                className={`text-[10px] font-bold underline cursor-pointer transition-colors ${
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    focusEl('checkout-special-disc');
+                  } else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    focusEl('pay-method-cash', false);
+                  } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    onToggleVat?.();
+                    focusEl('pay-method-cash', false);
+                  }
+                }}
+                className={`text-[10px] font-bold underline cursor-pointer transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500 rounded px-0.5 ${
                   isVatEnabled
                     ? 'text-rose-600 dark:text-rose-400 hover:text-rose-700'
                     : 'text-emerald-600 dark:text-emerald-400 hover:text-emerald-700'
@@ -572,20 +647,21 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
               onKeyDown={(e) => {
                 if (e.key === 'ArrowRight') {
                   e.preventDefault();
-                  document.getElementById('pay-method-card')?.focus();
+                  onSelectPaymentMethod('card');
+                  focusEl('pay-method-card', false);
                 } else if (e.key === 'ArrowUp') {
                   e.preventDefault();
-                  (document.getElementById('checkout-special-disc') || document.getElementById('customer-phone-input'))?.focus();
+                  focusFirstAvailable(['checkout-special-disc', 'customer-phone-input']);
                 } else if (e.key === 'ArrowDown') {
                   e.preventDefault();
-                  (document.getElementById('checkout-tendered-input') || document.getElementById('checkout-dispense-btn'))?.focus();
+                  focusActivePaymentTarget('cash');
                 } else if (e.key === 'ArrowLeft') {
                   e.preventDefault();
-                  const target = document.getElementById('cart-disc-0') || document.getElementById('cart-qty-0');
-                  target?.focus();
+                  focusFirstAvailable(['cart-disc-0', 'cart-qty-0', 'pos-omnibox-search']);
                 } else if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   onSelectPaymentMethod('cash');
+                  focusActivePaymentTarget('cash');
                 }
               }}
               className={`py-2 px-1.5 rounded-xl text-xs font-bold flex flex-col items-center gap-1 transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
@@ -603,19 +679,22 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
               onKeyDown={(e) => {
                 if (e.key === 'ArrowLeft') {
                   e.preventDefault();
-                  document.getElementById('pay-method-cash')?.focus();
+                  onSelectPaymentMethod('cash');
+                  focusEl('pay-method-cash', false);
                 } else if (e.key === 'ArrowRight') {
                   e.preventDefault();
-                  document.getElementById('pay-method-mfs')?.focus();
+                  onSelectPaymentMethod('mfs');
+                  focusEl('pay-method-mfs', false);
                 } else if (e.key === 'ArrowUp') {
                   e.preventDefault();
-                  (document.getElementById('checkout-special-disc') || document.getElementById('customer-phone-input'))?.focus();
+                  focusFirstAvailable(['checkout-special-disc', 'customer-phone-input']);
                 } else if (e.key === 'ArrowDown') {
                   e.preventDefault();
-                  document.getElementById('checkout-dispense-btn')?.focus();
+                  focusActivePaymentTarget('card');
                 } else if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   onSelectPaymentMethod('card');
+                  focusActivePaymentTarget('card');
                 }
               }}
               className={`py-2 px-1.5 rounded-xl text-xs font-bold flex flex-col items-center gap-1 transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
@@ -633,19 +712,22 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
               onKeyDown={(e) => {
                 if (e.key === 'ArrowLeft') {
                   e.preventDefault();
-                  document.getElementById('pay-method-card')?.focus();
+                  onSelectPaymentMethod('card');
+                  focusEl('pay-method-card', false);
                 } else if (e.key === 'ArrowRight') {
                   e.preventDefault();
-                  document.getElementById('pay-method-split')?.focus();
+                  onSelectPaymentMethod('split');
+                  focusEl('pay-method-split', false);
                 } else if (e.key === 'ArrowUp') {
                   e.preventDefault();
-                  (document.getElementById('checkout-special-disc') || document.getElementById('customer-phone-input'))?.focus();
+                  focusFirstAvailable(['checkout-special-disc', 'customer-phone-input']);
                 } else if (e.key === 'ArrowDown') {
                   e.preventDefault();
-                  document.getElementById('checkout-dispense-btn')?.focus();
+                  focusActivePaymentTarget('mfs');
                 } else if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   onSelectPaymentMethod('mfs');
+                  focusActivePaymentTarget('mfs');
                 }
               }}
               className={`py-2 px-1.5 rounded-xl text-xs font-bold flex flex-col items-center gap-1 transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
@@ -663,19 +745,22 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
               onKeyDown={(e) => {
                 if (e.key === 'ArrowLeft') {
                   e.preventDefault();
-                  document.getElementById('pay-method-mfs')?.focus();
+                  onSelectPaymentMethod('mfs');
+                  focusEl('pay-method-mfs', false);
                 } else if (e.key === 'ArrowRight') {
                   e.preventDefault();
-                  document.getElementById('pay-method-due')?.focus();
+                  onSelectPaymentMethod('due_credit');
+                  focusEl('pay-method-due', false);
                 } else if (e.key === 'ArrowUp') {
                   e.preventDefault();
-                  (document.getElementById('checkout-special-disc') || document.getElementById('customer-phone-input'))?.focus();
+                  focusFirstAvailable(['checkout-special-disc', 'customer-phone-input']);
                 } else if (e.key === 'ArrowDown') {
                   e.preventDefault();
-                  document.getElementById('checkout-dispense-btn')?.focus();
+                  focusActivePaymentTarget('split');
                 } else if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   onSelectPaymentMethod('split');
+                  focusActivePaymentTarget('split');
                 }
               }}
               className={`py-2 px-1.5 rounded-xl text-xs font-bold flex flex-col items-center gap-1 transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
@@ -693,16 +778,18 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
               onKeyDown={(e) => {
                 if (e.key === 'ArrowLeft') {
                   e.preventDefault();
-                  document.getElementById('pay-method-split')?.focus();
+                  onSelectPaymentMethod('split');
+                  focusEl('pay-method-split', false);
                 } else if (e.key === 'ArrowUp') {
                   e.preventDefault();
-                  (document.getElementById('checkout-special-disc') || document.getElementById('customer-phone-input'))?.focus();
+                  focusFirstAvailable(['checkout-special-disc', 'customer-phone-input']);
                 } else if (e.key === 'ArrowDown') {
                   e.preventDefault();
-                  document.getElementById('checkout-dispense-btn')?.focus();
+                  focusActivePaymentTarget('due_credit');
                 } else if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   onSelectPaymentMethod('due_credit');
+                  focusActivePaymentTarget('due_credit');
                 }
               }}
               className={`col-span-2 sm:col-span-1 py-2 px-1.5 rounded-xl text-xs font-bold flex flex-col items-center gap-1 transition-all relative focus:outline-none focus:ring-2 focus:ring-rose-500 ${
@@ -728,12 +815,33 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                 MFS Wallet Provider:
               </span>
               <div className="flex items-center gap-1">
-                {(['bKash', 'Nagad', 'Rocket'] as const).map((prov) => (
+                {(['bKash', 'Nagad', 'Rocket'] as const).map((prov, pIdx, arr) => (
                   <button
                     key={prov}
+                    id={`mfs-prov-${prov}`}
                     type="button"
                     onClick={() => onChangeMfsProvider?.(prov)}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition ${
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowRight') {
+                        e.preventDefault();
+                        const next = arr[(pIdx + 1) % arr.length];
+                        onChangeMfsProvider?.(next);
+                        focusEl(`mfs-prov-${next}`, false);
+                      } else if (e.key === 'ArrowLeft') {
+                        e.preventDefault();
+                        const prev = arr[(pIdx - 1 + arr.length) % arr.length];
+                        onChangeMfsProvider?.(prev);
+                        focusEl(`mfs-prov-${prev}`, false);
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        focusEl('pay-method-mfs', false);
+                      } else if (e.key === 'ArrowDown' || e.key === 'Enter') {
+                        e.preventDefault();
+                        onChangeMfsProvider?.(prov);
+                        focusEl('checkout-mfs-trx');
+                      }
+                    }}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
                       mfsProvider === prov
                         ? 'bg-emerald-600 text-white'
                         : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
@@ -745,11 +853,21 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
               </div>
             </div>
             <input
+              id="checkout-mfs-trx"
               type="text"
               placeholder={`${mfsProvider} TrxID / Reference # (Optional)`}
               value={mfsTrxId}
               onChange={(e) => onChangeMfsTrxId?.(e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-900 dark:text-white outline-none focus:border-emerald-500"
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  focusEl(`mfs-prov-${mfsProvider}`, false);
+                } else if (e.key === 'ArrowDown' || e.key === 'Enter') {
+                  e.preventDefault();
+                  focusEl('checkout-dispense-btn', false);
+                }
+              }}
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-900 dark:text-white outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
             />
           </div>
         )}
@@ -779,31 +897,82 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
               <div>
                 <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Cash (৳)</label>
                 <input
+                  id="checkout-split-cash"
                   type="number"
                   min="0"
                   value={splitCash}
+                  onFocus={(e) => e.currentTarget.select()}
                   onChange={(e) => onChangeSplitCash?.(Math.max(0, parseFloat(e.target.value) || 0))}
-                  className="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowRight' && isCaretAtEnd(e.currentTarget)) {
+                      e.preventDefault();
+                      focusEl('checkout-split-mfs');
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      focusEl('pay-method-split', false);
+                    } else if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      focusFirstAvailable(['split-mfs-trx', 'checkout-admin-pin', 'checkout-dispense-btn']);
+                    } else if (e.key === 'Enter') {
+                      e.preventDefault();
+                      focusEl('checkout-split-mfs');
+                    }
+                  }}
+                  className="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
               <div>
                 <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400">{mfsProvider} (৳)</label>
                 <input
+                  id="checkout-split-mfs"
                   type="number"
                   min="0"
                   value={splitMfs}
+                  onFocus={(e) => e.currentTarget.select()}
                   onChange={(e) => onChangeSplitMfs?.(Math.max(0, parseFloat(e.target.value) || 0))}
-                  className="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowLeft' && isCaretAtStart(e.currentTarget)) {
+                      e.preventDefault();
+                      focusEl('checkout-split-cash');
+                    } else if (e.key === 'ArrowRight' && isCaretAtEnd(e.currentTarget)) {
+                      e.preventDefault();
+                      focusEl('checkout-split-card');
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      focusEl('pay-method-split', false);
+                    } else if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      focusFirstAvailable(['split-mfs-trx', 'checkout-admin-pin', 'checkout-dispense-btn']);
+                    } else if (e.key === 'Enter') {
+                      e.preventDefault();
+                      focusEl('checkout-split-card');
+                    }
+                  }}
+                  className="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
               <div>
                 <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Card POS (৳)</label>
                 <input
+                  id="checkout-split-card"
                   type="number"
                   min="0"
                   value={splitCard}
+                  onFocus={(e) => e.currentTarget.select()}
                   onChange={(e) => onChangeSplitCard?.(Math.max(0, parseFloat(e.target.value) || 0))}
-                  className="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowLeft' && isCaretAtStart(e.currentTarget)) {
+                      e.preventDefault();
+                      focusEl('checkout-split-mfs');
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      focusEl('pay-method-split', false);
+                    } else if (e.key === 'ArrowDown' || e.key === 'Enter') {
+                      e.preventDefault();
+                      focusFirstAvailable(['split-mfs-trx', 'checkout-admin-pin', 'checkout-dispense-btn']);
+                    }
+                  }}
+                  className="w-full mt-0.5 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
             </div>
@@ -827,11 +996,21 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                   ))}
                 </div>
                 <input
+                  id="split-mfs-trx"
                   type="text"
                   placeholder="MFS TrxID..."
                   value={mfsTrxId}
                   onChange={(e) => onChangeMfsTrxId?.(e.target.value)}
-                  className="flex-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-900 dark:text-white outline-none"
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      focusEl('checkout-split-mfs');
+                    } else if (e.key === 'ArrowDown' || e.key === 'Enter') {
+                      e.preventDefault();
+                      focusFirstAvailable(['checkout-admin-pin', 'checkout-dispense-btn']);
+                    }
+                  }}
+                  className="flex-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
             )}
@@ -876,6 +1055,7 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                   <div className="relative flex-1 w-full">
                     <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                     <input
+                      id="checkout-admin-pin"
                       type="password"
                       placeholder="Enter Admin Authorization PIN..."
                       value={adminPinInput}
@@ -883,10 +1063,23 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                         setAdminPinInput(e.target.value);
                         setAdminPinError('');
                       }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          focusFirstAvailable(['checkout-split-card', 'pay-method-due'], false);
+                        } else if (e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          focusEl('checkout-admin-pin-btn', false);
+                        } else if (e.key === 'Enter') {
+                          e.preventDefault();
+                          document.getElementById('checkout-admin-pin-btn')?.click();
+                        }
+                      }}
                       className="w-full pl-8 pr-2 py-1.5 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-mono font-bold text-slate-900 dark:text-white bg-transparent focus:outline-none focus:ring-2 focus:ring-rose-500"
                     />
                   </div>
                   <button
+                    id="checkout-admin-pin-btn"
                     type="button"
                     onClick={() => {
                       if (
@@ -898,11 +1091,12 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                       ) {
                         setIsAdminPinAuthorized(true);
                         setAdminPinError('');
+                        setTimeout(() => focusEl('checkout-dispense-btn', false), 30);
                       } else {
                         setAdminPinError('ভুল অ্যাডমিন পিন! শুধুমাত্র অ্যাডমিন প্যানেল বাকিতে বিল অনুমোদন করতে পারে।');
                       }
                     }}
-                    className="w-full sm:w-auto px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer shadow-2xs"
+                    className="w-full sm:w-auto px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer shadow-2xs focus:ring-2 focus:ring-rose-500 focus:outline-none"
                   >
                     Authorize PIN
                   </button>
@@ -943,20 +1137,18 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                   id="checkout-tendered-input"
                   type="number"
                   value={tenderedAmount}
+                  onFocus={(e) => e.currentTarget.select()}
                   onChange={(e) => onChangeTendered(parseFloat(e.target.value) || 0)}
                   onKeyDown={(e) => {
                     if (e.key === 'ArrowUp') {
                       e.preventDefault();
-                      document.getElementById('pay-method-cash')?.focus();
+                      focusEl('pay-method-cash', false);
                     } else if (e.key === 'ArrowDown') {
                       e.preventDefault();
-                      const preset = document.getElementById('preset-exact');
-                      if (preset) preset.focus();
-                      else document.getElementById('checkout-dispense-btn')?.focus();
-                    } else if (e.key === 'ArrowLeft' && (e.currentTarget.selectionStart === 0 || !tenderedAmount)) {
+                      focusFirstAvailable(['preset-exact', 'checkout-dispense-btn'], false);
+                    } else if (e.key === 'ArrowLeft' && isCaretAtStart(e.currentTarget)) {
                       e.preventDefault();
-                      const target = document.getElementById('cart-disc-0') || document.getElementById('cart-qty-0');
-                      target?.focus();
+                      focusFirstAvailable(['cart-disc-0', 'cart-qty-0', 'pos-omnibox-search']);
                     } else if (e.key === 'Enter') {
                       e.preventDefault();
                       onProcessDispense();
@@ -1007,110 +1199,41 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
 
             {/* Quick Tendered Presets */}
             <div className="flex items-center gap-1 mt-0.5">
-              <button
-                id="preset-exact"
-                onClick={() => onChangeTendered(grandTotal)}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowRight') {
-                    e.preventDefault();
-                    document.getElementById('preset-500')?.focus();
-                  } else if (e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    document.getElementById('checkout-tendered-input')?.focus();
-                  } else if (e.key === 'ArrowDown') {
-                    e.preventDefault();
-                    document.getElementById('checkout-dispense-btn')?.focus();
-                  }
-                }}
-                className="flex-1 py-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-              >
-                Exact
-              </button>
-              <button
-                id="preset-500"
-                onClick={() => onChangeTendered(500)}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowLeft') {
-                    e.preventDefault();
-                    document.getElementById('preset-exact')?.focus();
-                  } else if (e.key === 'ArrowRight') {
-                    e.preventDefault();
-                    document.getElementById('preset-1000')?.focus();
-                  } else if (e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    document.getElementById('checkout-tendered-input')?.focus();
-                  } else if (e.key === 'ArrowDown') {
-                    e.preventDefault();
-                    document.getElementById('checkout-dispense-btn')?.focus();
-                  }
-                }}
-                className="flex-1 py-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-              >
-                ৳500
-              </button>
-              <button
-                id="preset-1000"
-                onClick={() => onChangeTendered(1000)}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowLeft') {
-                    e.preventDefault();
-                    document.getElementById('preset-500')?.focus();
-                  } else if (e.key === 'ArrowRight') {
-                    e.preventDefault();
-                    document.getElementById('preset-1500')?.focus();
-                  } else if (e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    document.getElementById('checkout-tendered-input')?.focus();
-                  } else if (e.key === 'ArrowDown') {
-                    e.preventDefault();
-                    document.getElementById('checkout-dispense-btn')?.focus();
-                  }
-                }}
-                className="flex-1 py-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-              >
-                ৳1000
-              </button>
-              <button
-                id="preset-1500"
-                onClick={() => onChangeTendered(1500)}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowLeft') {
-                    e.preventDefault();
-                    document.getElementById('preset-1000')?.focus();
-                  } else if (e.key === 'ArrowRight') {
-                    e.preventDefault();
-                    document.getElementById('preset-2000')?.focus();
-                  } else if (e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    document.getElementById('checkout-tendered-input')?.focus();
-                  } else if (e.key === 'ArrowDown') {
-                    e.preventDefault();
-                    document.getElementById('checkout-dispense-btn')?.focus();
-                  }
-                }}
-                className="flex-1 py-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-              >
-                ৳1500
-              </button>
-              <button
-                id="preset-2000"
-                onClick={() => onChangeTendered(2000)}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowLeft') {
-                    e.preventDefault();
-                    document.getElementById('preset-1500')?.focus();
-                  } else if (e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    document.getElementById('checkout-tendered-input')?.focus();
-                  } else if (e.key === 'ArrowDown') {
-                    e.preventDefault();
-                    document.getElementById('checkout-dispense-btn')?.focus();
-                  }
-                }}
-                className="flex-1 py-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-              >
-                ৳2000
-              </button>
+              {[
+                { id: 'preset-exact', label: 'Exact', amount: grandTotal },
+                { id: 'preset-500', label: '৳500', amount: 500 },
+                { id: 'preset-1000', label: '৳1000', amount: 1000 },
+                { id: 'preset-1500', label: '৳1500', amount: 1500 },
+                { id: 'preset-2000', label: '৳2000', amount: 2000 },
+              ].map((preset, pIdx, arr) => (
+                <button
+                  key={preset.id}
+                  id={preset.id}
+                  onClick={() => onChangeTendered(preset.amount)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowRight' && pIdx < arr.length - 1) {
+                      e.preventDefault();
+                      focusEl(arr[pIdx + 1].id, false);
+                    } else if (e.key === 'ArrowLeft' && pIdx > 0) {
+                      e.preventDefault();
+                      focusEl(arr[pIdx - 1].id, false);
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      focusEl('checkout-tendered-input');
+                    } else if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      focusEl('checkout-dispense-btn', false);
+                    } else if (e.key === 'Enter') {
+                      e.preventDefault();
+                      onChangeTendered(preset.amount);
+                      focusEl('checkout-dispense-btn', false);
+                    }
+                  }}
+                  className="flex-1 py-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer"
+                >
+                  {preset.label}
+                </button>
+              ))}
             </div>
           </div>
         )}
@@ -1158,19 +1281,22 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
               if (e.key === 'ArrowUp') {
                 e.preventDefault();
                 if (paymentMethod === 'cash') {
-                  const exact = document.getElementById('preset-exact');
-                  if (exact) exact.focus();
-                  else document.getElementById('checkout-tendered-input')?.focus();
+                  focusFirstAvailable(['preset-exact', 'checkout-tendered-input'], false);
+                } else if (paymentMethod === 'mfs') {
+                  focusFirstAvailable(['checkout-mfs-trx', `mfs-prov-${mfsProvider}`]);
+                } else if (paymentMethod === 'split') {
+                  focusFirstAvailable(['checkout-admin-pin', 'split-mfs-trx', 'checkout-split-card']);
+                } else if (paymentMethod === 'due_credit' && !isDueAuthorized) {
+                  focusFirstAvailable(['checkout-admin-pin', 'pay-method-due']);
                 } else {
-                  document.getElementById('pay-method-cash')?.focus();
+                  focusEl(`pay-method-${paymentMethod === 'due_credit' ? 'due' : paymentMethod}`, false);
                 }
               } else if (e.key === 'ArrowDown') {
                 e.preventDefault();
-                document.getElementById('checkout-thermal-btn')?.focus();
+                focusEl('checkout-thermal-btn', false);
               } else if (e.key === 'ArrowLeft') {
                 e.preventDefault();
-                const target = document.getElementById('cart-disc-0') || document.getElementById('cart-qty-0');
-                target?.focus();
+                focusFirstAvailable(['cart-disc-0', 'cart-qty-0', 'pos-omnibox-search']);
               }
             }}
             disabled={(paymentMethod === 'due_credit' || (paymentMethod === 'split' && splitDue > 0.01)) && !isDueAuthorized}

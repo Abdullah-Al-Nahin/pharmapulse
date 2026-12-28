@@ -67,16 +67,99 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    const handleEnter = (e: KeyboardEvent) => {
+    const timer = setTimeout(() => {
+      (document.getElementById(`f10-opt-${selectedMethod}`) as HTMLElement | null)?.focus();
+    }, 30);
+    return () => clearTimeout(timer);
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isInput = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
+
       if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
-        const tag = (e.target as HTMLElement | null)?.tagName;
-        if (tag === 'BUTTON') return;
+        if (target?.id === 'f10-btn-cancel' || target?.id === 'f10-btn-save-show' || target?.id === 'f10-btn-confirm') {
+          return;
+        }
         e.preventDefault();
         onConfirmDispatch(selectedMethod, phoneInput);
+        return;
+      }
+
+      if (isInput && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
+
+      const focusMethod = (m: F10DispatchMethod) => {
+        setSelectedMethod(m);
+        (document.getElementById(`f10-opt-${m}`) as HTMLElement | null)?.focus();
+      };
+
+      const activeId = target?.id || '';
+      const navMap: Record<string, Partial<Record<'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight', () => void>>> = {
+        'f10-opt-save_show': {
+          ArrowRight: () => focusMethod('print'),
+          ArrowDown: () => focusMethod('whatsapp'),
+        },
+        'f10-opt-print': {
+          ArrowLeft: () => focusMethod('save_show'),
+          ArrowDown: () => focusMethod('whatsapp'),
+        },
+        'f10-opt-whatsapp': {
+          ArrowUp: () => focusMethod('save_show'),
+          ArrowDown: () => focusMethod('sms'),
+        },
+        'f10-opt-sms': {
+          ArrowUp: () => focusMethod('whatsapp'),
+          ArrowRight: () => focusMethod('email'),
+          ArrowDown: () => focusMethod('both'),
+        },
+        'f10-opt-email': {
+          ArrowUp: () => focusMethod('whatsapp'),
+          ArrowLeft: () => focusMethod('sms'),
+          ArrowDown: () => focusMethod('both'),
+        },
+        'f10-opt-both': {
+          ArrowUp: () => focusMethod('sms'),
+          ArrowDown: () => {
+            const firstExtra = document.getElementById('f10-phone-input') || document.getElementById('f10-email-input') || document.getElementById('f10-btn-confirm');
+            firstExtra?.focus();
+          },
+        },
+        'f10-phone-input': {
+          ArrowUp: () => focusMethod('both'),
+          ArrowDown: () => (document.getElementById('f10-email-input') || document.getElementById('f10-btn-confirm'))?.focus(),
+        },
+        'f10-email-input': {
+          ArrowUp: () => (document.getElementById('f10-phone-input') || document.getElementById('f10-opt-both'))?.focus(),
+          ArrowDown: () => document.getElementById('f10-btn-confirm')?.focus(),
+        },
+        'f10-btn-cancel': {
+          ArrowUp: () => focusMethod('both'),
+          ArrowRight: () => document.getElementById('f10-btn-save-show')?.focus(),
+        },
+        'f10-btn-save-show': {
+          ArrowUp: () => focusMethod('both'),
+          ArrowLeft: () => document.getElementById('f10-btn-cancel')?.focus(),
+          ArrowRight: () => document.getElementById('f10-btn-confirm')?.focus(),
+        },
+        'f10-btn-confirm': {
+          ArrowUp: () => focusMethod('both'),
+          ArrowLeft: () => document.getElementById('f10-btn-save-show')?.focus(),
+        },
+      };
+
+      const handler = navMap[activeId]?.[e.key as 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight'];
+      if (handler) {
+        e.preventDefault();
+        handler();
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        focusMethod(selectedMethod);
       }
     };
-    window.addEventListener('keydown', handleEnter);
-    return () => window.removeEventListener('keydown', handleEnter);
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
   }, [isOpen, selectedMethod, phoneInput, onConfirmDispatch]);
 
   if (!isOpen) return null;
@@ -122,10 +205,11 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
           </label>
           <div className="grid grid-cols-2 gap-2">
             <button
+              id="f10-opt-save_show"
               type="button"
               onClick={() => setSelectedMethod('save_show')}
-              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${selectedMethod === 'save_show'
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-900 dark:text-emerald-200'
+              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer focus:outline-none ${selectedMethod === 'save_show'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/30 text-emerald-900 dark:text-emerald-200'
                   : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-emerald-300'
                 }`}
             >
@@ -137,10 +221,11 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
             </button>
 
             <button
+              id="f10-opt-print"
               type="button"
               onClick={() => setSelectedMethod('print')}
-              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${selectedMethod === 'print'
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-900 dark:text-emerald-200'
+              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer focus:outline-none ${selectedMethod === 'print'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/30 text-emerald-900 dark:text-emerald-200'
                   : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-emerald-300'
                 }`}
             >
@@ -152,10 +237,11 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
             </button>
 
             <button
+              id="f10-opt-whatsapp"
               type="button"
               onClick={() => setSelectedMethod('whatsapp')}
-              className={`col-span-2 p-3 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${selectedMethod === 'whatsapp'
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-900 dark:text-emerald-200'
+              className={`col-span-2 p-3 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer focus:outline-none ${selectedMethod === 'whatsapp'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/30 text-emerald-900 dark:text-emerald-200'
                   : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                 }`}
             >
@@ -169,10 +255,11 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
             </button>
 
             <button
+              id="f10-opt-sms"
               type="button"
               onClick={() => setSelectedMethod('sms')}
-              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${selectedMethod === 'sms'
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-900 dark:text-emerald-200'
+              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer focus:outline-none ${selectedMethod === 'sms'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/30 text-emerald-900 dark:text-emerald-200'
                   : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                 }`}
             >
@@ -184,10 +271,11 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
             </button>
 
             <button
+              id="f10-opt-email"
               type="button"
               onClick={() => setSelectedMethod('email')}
-              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${selectedMethod === 'email'
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-900 dark:text-emerald-200'
+              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer focus:outline-none ${selectedMethod === 'email'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/30 text-emerald-900 dark:text-emerald-200'
                   : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                 }`}
             >
@@ -199,10 +287,11 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
             </button>
 
             <button
+              id="f10-opt-both"
               type="button"
               onClick={() => setSelectedMethod('both')}
-              className={`col-span-2 p-3 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${selectedMethod === 'both'
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-900 dark:text-emerald-200'
+              className={`col-span-2 p-3 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer focus:outline-none ${selectedMethod === 'both'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/30 text-emerald-900 dark:text-emerald-200'
                   : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                 }`}
             >
@@ -221,11 +310,12 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
               {selectedMethod === 'whatsapp' ? 'WhatsApp Phone Number' : 'Recipient Mobile Number'}
             </label>
             <input
+              id="f10-phone-input"
               type="text"
               placeholder="e.g. 01711-XXXXXX"
               value={phoneInput}
               onChange={(e) => setPhoneInput(e.target.value)}
-              className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-800 dark:text-white outline-none focus:border-emerald-500"
+              className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-800 dark:text-white outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
             />
           </div>
         )}
@@ -234,10 +324,11 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
           <div className="flex flex-col gap-1">
             <label className="text-[10px] font-bold text-slate-500">Recipient Email Address</label>
             <input
+              id="f10-email-input"
               type="email"
               value={emailInput}
               onChange={(e) => setEmailInput(e.target.value)}
-              className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-800 dark:text-white outline-none focus:border-emerald-500"
+              className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-800 dark:text-white outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
             />
           </div>
         )}
@@ -245,24 +336,27 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
         {/* Action buttons */}
         <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
           <button
+            id="f10-btn-cancel"
             type="button"
             onClick={onClose}
-            className="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
+            className="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 text-xs font-bold transition focus:ring-2 focus:ring-slate-400 focus:outline-none cursor-pointer"
           >
             Cancel (Esc)
           </button>
           <button
+            id="f10-btn-save-show"
             type="button"
             onClick={() => onConfirmDispatch('save_show', phoneInput)}
-            className="flex-1 py-2 px-3 rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+            className="flex-1 py-2 px-3 rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
             <span>Save &amp; Show</span>
           </button>
           <button
+            id="f10-btn-confirm"
             type="button"
             onClick={() => onConfirmDispatch(selectedMethod, phoneInput)}
-            className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-md shadow-emerald-700/20 cursor-pointer"
+            className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-md shadow-emerald-700/20 focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer"
           >
             {selectedMethod === 'save_show'
               ? 'Save & Show (Enter)'
@@ -846,6 +940,35 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
     }
   }, [isOpen, autoPrint]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const focusTimer = setTimeout(() => {
+      document.getElementById('receipt-btn-print')?.focus();
+    }, 60);
+    const btnIds = ['receipt-btn-close', 'receipt-btn-whatsapp', 'receipt-btn-save', 'receipt-btn-print'];
+    const handleKey = (e: KeyboardEvent) => {
+      const activeId = (document.activeElement as HTMLElement | null)?.id || '';
+      const idx = btnIds.indexOf(activeId);
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        const nextIdx = idx >= 0 ? (idx + 1) % btnIds.length : 0;
+        document.getElementById(btnIds[nextIdx])?.focus();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const prevIdx = idx >= 0 ? (idx - 1 + btnIds.length) % btnIds.length : btnIds.length - 1;
+        document.getElementById(btnIds[prevIdx])?.focus();
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        setPaperFormat((prev) => (prev === '80mm' ? 'a4' : '80mm'));
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   return (
@@ -1254,13 +1377,15 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
         {/* Footer Actions */}
         <div className="flex items-center gap-2 pt-1 shrink-0 flex-wrap sm:flex-nowrap">
           <button
+            id="receipt-btn-close"
             type="button"
             onClick={onClose}
-            className="flex-1 py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold transition cursor-pointer"
+            className="flex-1 py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold transition focus:ring-2 focus:ring-slate-400 focus:outline-none cursor-pointer"
           >
             Close
           </button>
           <button
+            id="receipt-btn-whatsapp"
             type="button"
             onClick={() => {
               const url = buildWhatsAppReceiptUrl({
@@ -1282,23 +1407,25 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
               });
               window.open(url, '_blank', 'noopener,noreferrer');
             }}
-            className="flex-1 py-2.5 px-3 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer"
+            className="flex-1 py-2.5 px-3 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition focus:ring-2 focus:ring-emerald-400 focus:outline-none cursor-pointer"
           >
             <MessageCircle className="w-3.5 h-3.5" />
             <span>WhatsApp</span>
           </button>
           <button
+            id="receipt-btn-save"
             type="button"
             onClick={() => handleSaveReceiptCopy(paperFormat)}
-            className="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer"
+            className="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Save Copy</span>
           </button>
           <button
+            id="receipt-btn-print"
             type="button"
             onClick={() => handlePrintMemo(paperFormat)}
-            className="flex-[1.5] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-emerald-700/20 transition cursor-pointer"
+            className="flex-[1.5] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-emerald-700/20 transition focus:ring-2 focus:ring-emerald-300 focus:outline-none cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>{paperFormat === 'a4' ? 'Print Official A4 Memo' : 'Print 80mm POS Slip'}</span>

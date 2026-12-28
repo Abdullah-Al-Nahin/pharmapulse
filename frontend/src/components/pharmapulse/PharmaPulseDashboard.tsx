@@ -1156,6 +1156,13 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (activeTab === 'pos') {
+      const t = setTimeout(() => searchInputRef.current?.focus(), 60);
+      return () => clearTimeout(t);
+    }
+  }, [activeTab]);
+
   // Stable global keyboard shortcut listener (avoids re-attaching on every cart/doctor tick)
   const shortcutRef = useRef({
     handleHoldOrder: () => {},
@@ -1190,11 +1197,15 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
         setShowSearchDropdown(false);
         setIsF10ModalOpen(false);
         setIsThermalModalOpen(false);
+        setShowCompletedMemo(false);
         setIsRxWarningModalOpen(false);
         setSubstituteTargetItem(null);
         setIsSmartBarcodeModalOpen(false);
         setIsPriceHistoryModalOpen(false);
         setIsMobileMenuOpen(false);
+        if (shortcutRef.current.activeTab === 'pos') {
+          setTimeout(() => searchInputRef.current?.focus(), 50);
+        }
       } else if (e.ctrlKey && e.key === 'p') {
         e.preventDefault();
         setIsThermalModalOpen(true);
@@ -1868,7 +1879,10 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
       {/* F10 Dispatch Modal */}
       <F10DispatchModal
         isOpen={isF10ModalOpen}
-        onClose={() => setIsF10ModalOpen(false)}
+        onClose={() => {
+          setIsF10ModalOpen(false);
+          setTimeout(() => searchInputRef.current?.focus(), 50);
+        }}
         orderNumber={draftInvoiceNumber}
         totalAmount={grandTotal}
         customerPhone={selectedCustomer?.phone || ''}
@@ -1966,6 +1980,9 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
               setShowCompletedMemo(false);
               if (autoPrintThermal) {
                 setAutoPrintThermal(false);
+              }
+              if (activeTab === 'pos') {
+                setTimeout(() => searchInputRef.current?.focus(), 50);
               }
             }}
             autoPrint={autoPrintThermal}

@@ -27,6 +27,7 @@ import { useAuth } from '../../context/AuthContext';
 import { getCurrentLocale, subscribeLocale } from '../../utils/i18nFormatter';
 import { playScannerBeep } from '../../utils/scannerAudio';
 import { detectCartClinicalAlerts } from '../../utils/posClinicalAndShare';
+import { focusEl, focusFirstAvailable, isCaretAtEnd, isCaretAtStart } from '../../utils/posKeyboard';
 
 interface PharmaPulseCartProps {
   cart: PharmaCartItem[];
@@ -342,76 +343,118 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
       {/* Keyboard Hotkeys Ribbon (scrollable single-strip on mobile, wrapped on desktop) */}
       <div className={`${isCompact ? 'p-2' : 'p-2.5 sm:p-3'} rounded-2xl bg-white dark:bg-[#161b26] border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2`}>
         <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none sm:flex-wrap text-xs pb-0.5 sm:pb-0">
-          <button
-            onClick={() => searchInputRef.current?.focus()}
-            className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
-          >
-            <kbd className="hidden sm:inline text-emerald-600 dark:text-emerald-400 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-slate-200 dark:border-slate-700 text-[10px]">
-              F2
-            </kbd>
-            <span>Quick Search</span>
-          </button>
-          <button
-            onClick={onOpenSmartBarcodeModal}
-            className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-emerald-100 transition whitespace-nowrap shrink-0"
-          >
-            <kbd className="hidden sm:inline text-emerald-700 dark:text-emerald-300 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-emerald-300 text-[10px]">
-              F3
-            </kbd>
-            <Scan className="w-3 h-3 text-emerald-600" />
-            <span>Smart Barcode</span>
-          </button>
-          {canViewCosts && (
-            <button
-              onClick={() => onOpenPriceHistoryModal && onOpenPriceHistoryModal('Napa 500')}
-              className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
-            >
-              <History className="w-3 h-3 text-indigo-600" />
-              <span>Price History</span>
-            </button>
-          )}
-          <div className="hidden md:flex px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium items-center gap-1.5 shadow-2xs whitespace-nowrap shrink-0">
-            <kbd className="text-emerald-600 dark:text-emerald-400 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-slate-200 dark:border-slate-700 text-[10px]">
-              F4
-            </kbd>
-            <span>Prescribing Doctor</span>
-          </div>
-          <button
-            onClick={onHoldCart}
-            className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
-          >
-            <kbd className="hidden sm:inline text-orange-600 dark:text-orange-400 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-slate-200 dark:border-slate-700 text-[10px]">
-              F8
-            </kbd>
-            <span>Hold ({heldCount})</span>
-          </button>
-          {heldCount > 0 && onOpenHeldOrdersModal && (
-            <button
-              onClick={onOpenHeldOrdersModal}
-              className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-orange-50 dark:bg-orange-950/40 border border-orange-300 dark:border-orange-800 text-orange-700 dark:text-orange-300 font-bold flex items-center gap-1.5 shadow-2xs hover:bg-orange-100 transition whitespace-nowrap shrink-0"
-            >
-              <Clock className="w-3 h-3 text-orange-600" />
-              <span>Recall Held ({heldCount})</span>
-            </button>
-          )}
-          <button
-            onClick={onProcessCheckout}
-            className="hidden sm:flex px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
-          >
-            <kbd className="text-emerald-600 dark:text-emerald-400 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-slate-200 dark:border-slate-700 text-[10px]">
-              F10
-            </kbd>
-            <span>Complete ↵</span>
-          </button>
-          <button
-            onClick={onClearCart}
-            className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
-          >
-            <kbd className="hidden sm:inline text-rose-600 dark:text-rose-400 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-slate-200 dark:border-slate-700 text-[10px]">
-              Esc
-            </kbd>
-            <span>Clear</span>
-          </button>
+          {(() => {
+            const hotkeyIds = [
+              'hotkey-f2',
+              'hotkey-f3',
+              ...(canViewCosts ? ['hotkey-price-history'] : []),
+              'hotkey-hold',
+              ...(heldCount > 0 && onOpenHeldOrdersModal ? ['hotkey-recall'] : []),
+              'hotkey-complete',
+              'hotkey-clear',
+            ];
+            const handleHotkeyKey = (id: string) => (e: React.KeyboardEvent<HTMLButtonElement>) => {
+              const i = hotkeyIds.indexOf(id);
+              if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                focusEl(hotkeyIds[(i + 1) % hotkeyIds.length], false);
+              } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                focusEl(hotkeyIds[(i - 1 + hotkeyIds.length) % hotkeyIds.length], false);
+              } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                focusEl('pos-omnibox-search');
+              }
+            };
+            return (
+              <>
+                <button
+                  id="hotkey-f2"
+                  onClick={() => focusEl('pos-omnibox-search')}
+                  onKeyDown={handleHotkeyKey('hotkey-f2')}
+                  className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none transition whitespace-nowrap shrink-0"
+                >
+                  <kbd className="hidden sm:inline text-emerald-600 dark:text-emerald-400 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-slate-200 dark:border-slate-700 text-[10px]">
+                    F2
+                  </kbd>
+                  <span>Quick Search</span>
+                </button>
+                <button
+                  id="hotkey-f3"
+                  onClick={onOpenSmartBarcodeModal}
+                  onKeyDown={handleHotkeyKey('hotkey-f3')}
+                  className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-emerald-100 focus:ring-2 focus:ring-emerald-500 focus:outline-none transition whitespace-nowrap shrink-0"
+                >
+                  <kbd className="hidden sm:inline text-emerald-700 dark:text-emerald-300 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-emerald-300 text-[10px]">
+                    F3
+                  </kbd>
+                  <Scan className="w-3 h-3 text-emerald-600" />
+                  <span>Smart Barcode</span>
+                </button>
+                {canViewCosts && (
+                  <button
+                    id="hotkey-price-history"
+                    onClick={() => onOpenPriceHistoryModal && onOpenPriceHistoryModal('Napa 500')}
+                    onKeyDown={handleHotkeyKey('hotkey-price-history')}
+                    className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none transition whitespace-nowrap shrink-0"
+                  >
+                    <History className="w-3 h-3 text-indigo-600" />
+                    <span>Price History</span>
+                  </button>
+                )}
+                <div className="hidden md:flex px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium items-center gap-1.5 shadow-2xs whitespace-nowrap shrink-0">
+                  <kbd className="text-emerald-600 dark:text-emerald-400 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-slate-200 dark:border-slate-700 text-[10px]">
+                    ↑↓←→
+                  </kbd>
+                  <span>Enter Nav</span>
+                </div>
+                <button
+                  id="hotkey-hold"
+                  onClick={onHoldCart}
+                  onKeyDown={handleHotkeyKey('hotkey-hold')}
+                  className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 focus:ring-2 focus:ring-orange-500 focus:outline-none transition whitespace-nowrap shrink-0"
+                >
+                  <kbd className="hidden sm:inline text-orange-600 dark:text-orange-400 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-slate-200 dark:border-slate-700 text-[10px]">
+                    F8
+                  </kbd>
+                  <span>Hold ({heldCount})</span>
+                </button>
+                {heldCount > 0 && onOpenHeldOrdersModal && (
+                  <button
+                    id="hotkey-recall"
+                    onClick={onOpenHeldOrdersModal}
+                    onKeyDown={handleHotkeyKey('hotkey-recall')}
+                    className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-orange-50 dark:bg-orange-950/40 border border-orange-300 dark:border-orange-800 text-orange-700 dark:text-orange-300 font-bold flex items-center gap-1.5 shadow-2xs hover:bg-orange-100 focus:ring-2 focus:ring-orange-500 focus:outline-none transition whitespace-nowrap shrink-0"
+                  >
+                    <Clock className="w-3 h-3 text-orange-600" />
+                    <span>Recall Held ({heldCount})</span>
+                  </button>
+                )}
+                <button
+                  id="hotkey-complete"
+                  onClick={onProcessCheckout}
+                  onKeyDown={handleHotkeyKey('hotkey-complete')}
+                  className="hidden sm:flex px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none transition whitespace-nowrap shrink-0"
+                >
+                  <kbd className="text-emerald-600 dark:text-emerald-400 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-slate-200 dark:border-slate-700 text-[10px]">
+                    F10
+                  </kbd>
+                  <span>Complete ↵</span>
+                </button>
+                <button
+                  id="hotkey-clear"
+                  onClick={onClearCart}
+                  onKeyDown={handleHotkeyKey('hotkey-clear')}
+                  className="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 shadow-2xs hover:bg-white dark:hover:bg-slate-700 focus:ring-2 focus:ring-rose-500 focus:outline-none transition whitespace-nowrap shrink-0"
+                >
+                  <kbd className="hidden sm:inline text-rose-600 dark:text-rose-400 font-mono font-bold bg-white dark:bg-slate-900 px-1 rounded border border-slate-200 dark:border-slate-700 text-[10px]">
+                    Esc
+                  </kbd>
+                  <span>Clear</span>
+                </button>
+              </>
+            );
+          })()}
         </div>
 
         <div className="hidden sm:flex items-center gap-3 text-slate-500 dark:text-slate-400 text-[11px] font-medium">
@@ -456,19 +499,16 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                 if (e.key === 'ArrowDown') {
                   e.preventDefault();
                   if (showSearchDropdown && filteredCatalog.length > 0) {
-                    document.getElementById('search-result-0')?.focus();
-                  } else if (cart.length > 0) {
-                    document.getElementById('cart-qty-0')?.focus();
+                    focusEl('search-result-0', false);
                   } else {
-                    const targetCard = document.getElementById('alt-drug-0') || document.getElementById('alt-drug-2');
-                    targetCard?.focus();
+                    focusFirstAvailable(['cart-qty-0', 'alt-drug-0', 'customer-phone-input']);
                   }
-                } else if (e.key === 'ArrowRight' && (e.currentTarget.selectionStart === e.currentTarget.value.length || !searchQuery)) {
+                } else if (e.key === 'ArrowRight' && isCaretAtEnd(e.currentTarget)) {
                   e.preventDefault();
-                  document.getElementById('customer-phone-input')?.focus();
+                  focusFirstAvailable(['customer-phone-input', 'pay-method-cash']);
                 } else if (e.key === 'ArrowUp') {
                   e.preventDefault();
-                  document.getElementById('hotkey-f2')?.focus();
+                  focusEl('hotkey-f2', false);
                 } else if (e.key === 'Escape') {
                   if (autoScanTimerRef.current !== null) {
                     window.clearTimeout(autoScanTimerRef.current);
@@ -481,7 +521,13 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                     autoScanTimerRef.current = null;
                   }
                   const query = searchQuery.trim();
-                  if (!query) return;
+                  if (!query) {
+                    e.preventDefault();
+                    focusFirstAvailable(
+                      cart.length > 0 ? ['cart-qty-0', 'customer-phone-input'] : ['customer-phone-input', 'pay-method-cash']
+                    );
+                    return;
+                  }
                   e.preventDefault();
 
                   if (!triggerBarcodeOrItemAdd(query, false)) {
@@ -533,23 +579,29 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                       barcode: (item as any).barcode,
                     });
                     playScannerBeep('success');
+                    onSearchChange('');
                     onSetShowSearchDropdown(false);
                     setTimeout(() => {
-                      document.getElementById('cart-qty-0')?.focus();
+                      const targetRowIdx = cart.findIndex(
+                        (c) =>
+                          ((item as any).medicineId && c.medicineId === (item as any).medicineId) ||
+                          c.name.trim().toLowerCase() === item.name.trim().toLowerCase()
+                      );
+                      focusEl(`cart-qty-${targetRowIdx >= 0 ? targetRowIdx : cart.length}`);
                     }, 50);
                   }}
                   onKeyDown={(e) => {
                     if (e.key === 'ArrowDown') {
                       e.preventDefault();
                       if (idx < filteredCatalog.length - 1) {
-                        document.getElementById(`search-result-${idx + 1}`)?.focus();
+                        focusEl(`search-result-${idx + 1}`, false);
                       }
                     } else if (e.key === 'ArrowUp') {
                       e.preventDefault();
                       if (idx > 0) {
-                        document.getElementById(`search-result-${idx - 1}`)?.focus();
+                        focusEl(`search-result-${idx - 1}`, false);
                       } else {
-                        searchInputRef.current?.focus();
+                        focusEl('pos-omnibox-search');
                       }
                     } else if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
@@ -570,14 +622,20 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                         barcode: (item as any).barcode,
                       });
                       playScannerBeep('success');
+                      onSearchChange('');
                       onSetShowSearchDropdown(false);
                       setTimeout(() => {
-                        document.getElementById('cart-qty-0')?.focus();
+                        const targetRowIdx = cart.findIndex(
+                          (c) =>
+                            ((item as any).medicineId && c.medicineId === (item as any).medicineId) ||
+                            c.name.trim().toLowerCase() === item.name.trim().toLowerCase()
+                        );
+                        focusEl(`cart-qty-${targetRowIdx >= 0 ? targetRowIdx : cart.length}`);
                       }, 50);
                     } else if (e.key === 'Escape') {
                       e.preventDefault();
                       onSetShowSearchDropdown(false);
-                      searchInputRef.current?.focus();
+                      focusEl('pos-omnibox-search');
                     }
                   }}
                   className={`flex items-center justify-between p-2.5 rounded-xl transition cursor-pointer outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-emerald-50 dark:focus:bg-slate-800 ${
@@ -1063,13 +1121,32 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                           <div className="flex items-center gap-1 justify-end">
                             <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold">৳</span>
                             <input
+                              id={`cart-price-${idx}`}
                               type="number"
                               min="0"
                               step="10"
                               value={item.price}
+                              onFocus={(e) => e.currentTarget.select()}
                               onChange={(e) => {
                                 const val = parseFloat(e.target.value) || 0;
                                 onSetPrice?.(item.id, val);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'ArrowRight' && isCaretAtEnd(e.currentTarget)) {
+                                  e.preventDefault();
+                                  focusEl(`cart-qty-${idx}`);
+                                } else if (e.key === 'ArrowUp') {
+                                  e.preventDefault();
+                                  if (idx > 0) focusFirstAvailable([`cart-price-${idx - 1}`, `cart-qty-${idx - 1}`]);
+                                  else focusEl('pos-omnibox-search');
+                                } else if (e.key === 'ArrowDown') {
+                                  e.preventDefault();
+                                  if (idx < cart.length - 1) focusFirstAvailable([`cart-price-${idx + 1}`, `cart-qty-${idx + 1}`]);
+                                  else focusFirstAvailable(['alt-drug-0', 'customer-phone-input']);
+                                } else if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  focusEl(`cart-qty-${idx}`);
+                                }
                               }}
                               className="w-20 px-1.5 py-0.5 text-right font-mono font-bold text-xs bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 rounded-md focus:ring-1 focus:ring-amber-500 focus:outline-hidden text-amber-950 dark:text-amber-200"
                               title="Negotiated Price: Click to adjust agreed price"
@@ -1095,7 +1172,9 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                           <input
                             id={`cart-qty-${idx}`}
                             type="text"
+                            inputMode="numeric"
                             value={item.qty}
+                            onFocus={(e) => e.currentTarget.select()}
                             onChange={(e) => {
                               const val = parseInt(e.target.value, 10);
                               onSetQty(item.id, isNaN(val) ? 1 : val);
@@ -1104,25 +1183,26 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                               if (e.key === 'ArrowUp') {
                                 e.preventDefault();
                                 if (idx > 0) {
-                                  document.getElementById(`cart-qty-${idx - 1}`)?.focus();
+                                  focusEl(`cart-qty-${idx - 1}`);
                                 } else {
-                                  searchInputRef.current?.focus();
+                                  focusEl('pos-omnibox-search');
                                 }
                               } else if (e.key === 'ArrowDown') {
                                 e.preventDefault();
                                 if (idx < cart.length - 1) {
-                                  document.getElementById(`cart-qty-${idx + 1}`)?.focus();
+                                  focusEl(`cart-qty-${idx + 1}`);
                                 } else {
-                                  const alt = document.getElementById('alt-drug-0');
-                                  if (alt) alt.focus();
-                                  else document.getElementById('customer-phone-input')?.focus();
+                                  focusFirstAvailable(['alt-drug-0', 'customer-phone-input']);
                                 }
-                              } else if (e.key === 'ArrowRight' && (e.currentTarget.selectionStart === e.currentTarget.value.length || !e.currentTarget.value)) {
+                              } else if (e.key === 'ArrowLeft' && isCaretAtStart(e.currentTarget)) {
                                 e.preventDefault();
-                                document.getElementById(`cart-disc-${idx}`)?.focus();
+                                focusEl(`cart-price-${idx}`);
+                              } else if (e.key === 'ArrowRight' && isCaretAtEnd(e.currentTarget)) {
+                                e.preventDefault();
+                                focusEl(`cart-disc-${idx}`);
                               } else if (e.key === 'Enter') {
                                 e.preventDefault();
-                                document.getElementById(`cart-disc-${idx}`)?.focus();
+                                focusEl(`cart-disc-${idx}`);
                               }
                             }}
                             className="w-8 bg-transparent text-center font-mono text-xs font-bold text-slate-900 dark:text-white outline-none border border-transparent focus:border-emerald-500 focus:bg-emerald-50/30 dark:focus:bg-emerald-950/30 rounded p-0"
@@ -1166,34 +1246,35 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                         id={`cart-disc-${idx}`}
                         type="number"
                         value={item.disc}
+                        onFocus={(e) => e.currentTarget.select()}
                         onChange={(e) => onSetDisc(item.id, parseFloat(e.target.value) || 0)}
                         onKeyDown={(e) => {
-                          if (e.key === 'ArrowLeft' && (e.currentTarget.selectionStart === 0 || !e.currentTarget.value)) {
+                          if (e.key === 'ArrowLeft' && isCaretAtStart(e.currentTarget)) {
                             e.preventDefault();
-                            document.getElementById(`cart-qty-${idx}`)?.focus();
-                          } else if (e.key === 'ArrowRight' && (e.currentTarget.selectionStart === e.currentTarget.value.length || !e.currentTarget.value)) {
+                            focusEl(`cart-qty-${idx}`);
+                          } else if (e.key === 'ArrowRight' && isCaretAtEnd(e.currentTarget)) {
                             e.preventDefault();
-                            document.getElementById(`cart-del-${idx}`)?.focus();
+                            focusFirstAvailable([`cart-sub-${idx}`, `cart-del-${idx}`], false);
                           } else if (e.key === 'ArrowUp') {
                             e.preventDefault();
                             if (idx > 0) {
-                              document.getElementById(`cart-disc-${idx - 1}`)?.focus();
+                              focusEl(`cart-disc-${idx - 1}`);
                             } else {
-                              searchInputRef.current?.focus();
+                              focusEl('pos-omnibox-search');
                             }
                           } else if (e.key === 'ArrowDown') {
                             e.preventDefault();
                             if (idx < cart.length - 1) {
-                              document.getElementById(`cart-disc-${idx + 1}`)?.focus();
+                              focusEl(`cart-disc-${idx + 1}`);
                             } else {
-                              document.getElementById('customer-phone-input')?.focus();
+                              focusFirstAvailable(['alt-drug-0', 'customer-phone-input']);
                             }
                           } else if (e.key === 'Enter') {
                             e.preventDefault();
                             if (idx < cart.length - 1) {
-                              document.getElementById(`cart-qty-${idx + 1}`)?.focus();
+                              focusEl(`cart-qty-${idx + 1}`);
                             } else {
-                              document.getElementById('customer-phone-input')?.focus();
+                              focusFirstAvailable(['customer-phone-input', 'pay-method-cash']);
                             }
                           }
                         }}
@@ -1213,8 +1294,25 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                       <button
                         id={`cart-sub-${idx}`}
                         onClick={() => onOpenSubstituteModal && onOpenSubstituteModal(item)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'ArrowLeft') {
+                            e.preventDefault();
+                            focusEl(`cart-disc-${idx}`);
+                          } else if (e.key === 'ArrowRight') {
+                            e.preventDefault();
+                            focusEl(`cart-del-${idx}`, false);
+                          } else if (e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            if (idx > 0) focusEl(`cart-sub-${idx - 1}`, false);
+                            else focusEl('pos-omnibox-search');
+                          } else if (e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            if (idx < cart.length - 1) focusEl(`cart-sub-${idx + 1}`, false);
+                            else focusFirstAvailable(['alt-drug-0', 'customer-phone-input']);
+                          }
+                        }}
                         title="Generic Substitution / বিকল্প ওষুধ খুঁজুন"
-                        className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 dark:text-slate-300 font-medium text-[11px] border border-slate-200 dark:border-slate-700 flex items-center gap-1 mx-auto transition"
+                        className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 dark:text-slate-300 font-medium text-[11px] border border-slate-200 dark:border-slate-700 flex items-center gap-1 mx-auto focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
                       >
                         <ArrowLeftRight className="w-3 h-3 text-emerald-600" />
                         <span>বিকল্প</span>
@@ -1224,20 +1322,31 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                     <td className="py-3 px-2.5 text-center">
                       <button
                         id={`cart-del-${idx}`}
-                        onClick={() => onRemoveItem(item.id)}
+                        onClick={() => {
+                          onRemoveItem(item.id);
+                          setTimeout(() => {
+                            if (cart.length <= 1) {
+                              focusEl('pos-omnibox-search');
+                            } else {
+                              focusEl(`cart-qty-${Math.min(idx, cart.length - 2)}`);
+                            }
+                          }, 40);
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === 'ArrowLeft') {
                             e.preventDefault();
-                            document.getElementById(`cart-disc-${idx}`)?.focus();
+                            focusFirstAvailable([`cart-sub-${idx}`, `cart-disc-${idx}`], false);
                           } else if (e.key === 'ArrowRight') {
                             e.preventDefault();
-                            document.getElementById('customer-phone-input')?.focus();
+                            focusFirstAvailable(['customer-phone-input', 'pay-method-cash']);
                           } else if (e.key === 'ArrowUp') {
                             e.preventDefault();
-                            if (idx > 0) document.getElementById(`cart-del-${idx - 1}`)?.focus();
+                            if (idx > 0) focusEl(`cart-del-${idx - 1}`, false);
+                            else focusEl('pos-omnibox-search');
                           } else if (e.key === 'ArrowDown') {
                             e.preventDefault();
-                            if (idx < cart.length - 1) document.getElementById(`cart-del-${idx + 1}`)?.focus();
+                            if (idx < cart.length - 1) focusEl(`cart-del-${idx + 1}`, false);
+                            else focusFirstAvailable(['alt-drug-0', 'customer-phone-input']);
                           }
                         }}
                         className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950 focus:ring-2 focus:ring-rose-500 focus:outline-none transition"
