@@ -17,6 +17,9 @@ import {
   Phone,
   Calendar,
   MessageCircle,
+  Eye,
+  Download,
+  Save,
 } from 'lucide-react';
 import {
   PharmaCartItem,
@@ -35,13 +38,15 @@ export const REGISTERED_DOCTORS: DoctorInfo[] = [];
 export const GENERIC_SUBSTITUTE_DATABASE: Record<string, GenericSubstituteOption[]> = {};
 
 // 1. F10 Post-Sale Dispatch Confirmation Modal
+export type F10DispatchMethod = 'save_show' | 'print' | 'whatsapp' | 'sms' | 'email' | 'both';
+
 interface F10DispatchModalProps {
   isOpen: boolean;
   onClose: () => void;
   orderNumber: string;
   totalAmount: number;
   customerPhone: string;
-  onConfirmDispatch: (method: 'print' | 'whatsapp' | 'sms' | 'email' | 'both', phoneOverride?: string) => void;
+  onConfirmDispatch: (method: F10DispatchMethod, phoneOverride?: string) => void;
 }
 
 export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
@@ -52,13 +57,27 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
   customerPhone,
   onConfirmDispatch,
 }) => {
-  const [selectedMethod, setSelectedMethod] = useState<'print' | 'whatsapp' | 'sms' | 'email' | 'both'>('print');
+  const [selectedMethod, setSelectedMethod] = useState<F10DispatchMethod>('print');
   const [phoneInput, setPhoneInput] = useState(customerPhone || '');
   const [emailInput, setEmailInput] = useState('');
 
   useEffect(() => {
     setPhoneInput(customerPhone || '');
   }, [customerPhone, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleEnter = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'BUTTON') return;
+        e.preventDefault();
+        onConfirmDispatch(selectedMethod, phoneInput);
+      }
+    };
+    window.addEventListener('keydown', handleEnter);
+    return () => window.removeEventListener('keydown', handleEnter);
+  }, [isOpen, selectedMethod, phoneInput, onConfirmDispatch]);
 
   if (!isOpen) return null;
 
@@ -72,14 +91,15 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
             </div>
             <div>
               <h3 className="font-bold text-sm text-slate-900 dark:text-white">
-                Sale & Dispense Confirmed
+                Sale &amp; Dispense Confirmed
               </h3>
               <p className="text-[11px] text-slate-400 font-mono">{orderNumber}</p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -88,7 +108,7 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
         {/* Total Billed Display */}
         <div className="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/80 flex items-center justify-between">
           <span className="text-xs font-medium text-emerald-800 dark:text-emerald-300">
-            Total Billed & Paid
+            Total Billed &amp; Paid
           </span>
           <span className="font-mono text-xl font-extrabold text-emerald-700 dark:text-emerald-400">
             ৳ {totalAmount.toFixed(2)}
@@ -98,24 +118,41 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
         {/* Dispatch Selection Options */}
         <div className="flex flex-col gap-2">
           <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Select Receipt Dispatch Channel
+            Select Save, Print &amp; Receipt Action
           </label>
           <div className="grid grid-cols-2 gap-2">
             <button
-              onClick={() => setSelectedMethod('print')}
-              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${selectedMethod === 'print'
+              type="button"
+              onClick={() => setSelectedMethod('save_show')}
+              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${selectedMethod === 'save_show'
                   ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-900 dark:text-emerald-200'
-                  : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                  : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-emerald-300'
+                }`}
+            >
+              <div className="flex items-center gap-1.5 font-bold text-xs">
+                <Eye className="w-4 h-4 text-emerald-600" />
+                <span>Save &amp; Show</span>
+              </div>
+              <span className="text-[10px] text-slate-400">Save order &amp; open receipt</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedMethod('print')}
+              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${selectedMethod === 'print'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-900 dark:text-emerald-200'
+                  : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-emerald-300'
                 }`}
             >
               <div className="flex items-center gap-1.5 font-bold text-xs">
                 <Printer className="w-4 h-4 text-emerald-600" />
-                <span>Thermal Print Only</span>
+                <span>Save &amp; Print</span>
               </div>
-              <span className="text-[10px] text-slate-400">80mm ESC/POS receipt</span>
+              <span className="text-[10px] text-slate-400">80mm / A4 auto-print</span>
             </button>
 
             <button
+              type="button"
               onClick={() => setSelectedMethod('whatsapp')}
               className={`col-span-2 p-3 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${selectedMethod === 'whatsapp'
                   ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-900 dark:text-emerald-200'
@@ -132,8 +169,9 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
             </button>
 
             <button
+              type="button"
               onClick={() => setSelectedMethod('sms')}
-              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${selectedMethod === 'sms'
+              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${selectedMethod === 'sms'
                   ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-900 dark:text-emerald-200'
                   : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                 }`}
@@ -146,8 +184,9 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
             </button>
 
             <button
+              type="button"
               onClick={() => setSelectedMethod('email')}
-              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${selectedMethod === 'email'
+              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${selectedMethod === 'email'
                   ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-900 dark:text-emerald-200'
                   : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                 }`}
@@ -160,15 +199,16 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
             </button>
 
             <button
+              type="button"
               onClick={() => setSelectedMethod('both')}
-              className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${selectedMethod === 'both'
+              className={`col-span-2 p-3 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${selectedMethod === 'both'
                   ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-900 dark:text-emerald-200'
                   : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                 }`}
             >
               <div className="flex items-center gap-1.5 font-bold text-xs">
                 <Printer className="w-4 h-4 text-emerald-600" />
-                <span>Print & E-Receipt</span>
+                <span>Print &amp; E-Receipt</span>
               </div>
               <span className="text-[10px] text-slate-400">Paper + Digital copy</span>
             </button>
@@ -205,16 +245,28 @@ export const F10DispatchModal: React.FC<F10DispatchModalProps> = ({
         {/* Action buttons */}
         <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
           <button
+            type="button"
             onClick={onClose}
-            className="flex-1 py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 text-xs font-bold transition"
+            className="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
           >
-            Skip / Next Order (Esc)
+            Cancel (Esc)
           </button>
           <button
-            onClick={() => onConfirmDispatch(selectedMethod, phoneInput)}
-            className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-md shadow-emerald-700/20"
+            type="button"
+            onClick={() => onConfirmDispatch('save_show', phoneInput)}
+            className="flex-1 py-2 px-3 rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            Confirm & Dispatch (Enter)
+            <Save className="w-3.5 h-3.5" />
+            <span>Save &amp; Show</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onConfirmDispatch(selectedMethod, phoneInput)}
+            className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-md shadow-emerald-700/20 cursor-pointer"
+          >
+            {selectedMethod === 'save_show'
+              ? 'Save & Show (Enter)'
+              : 'Confirm & Dispatch'}
           </button>
         </div>
       </div>
@@ -488,12 +540,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
       : doctor.name
     : '';
 
-  const handlePrintMemo = (formatToPrint: '80mm' | 'a4' = paperFormat) => {
-    const popup = window.open('', '_blank', 'width=920,height=780');
-    if (!popup) {
-      window.print();
-      return;
-    }
+  const buildReceiptHtml = (formatToPrint: '80mm' | 'a4' = paperFormat): string => {
 
     const bars = buildBarcodeBars(orderNumber);
     const lastBar = bars[bars.length - 1];
@@ -754,6 +801,16 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
 </body>
 </html>`;
 
+    return html;
+  };
+
+  const handlePrintMemo = (formatToPrint: '80mm' | 'a4' = paperFormat) => {
+    const html = buildReceiptHtml(formatToPrint);
+    const popup = window.open('', '_blank', 'width=920,height=780');
+    if (!popup) {
+      window.print();
+      return;
+    }
     popup.document.open();
     popup.document.write(html);
     popup.document.close();
@@ -765,6 +822,19 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
         // user can click Print button in preview window
       }
     }, 300);
+  };
+
+  const handleSaveReceiptCopy = (formatToSave: '80mm' | 'a4' = paperFormat) => {
+    const html = buildReceiptHtml(formatToSave);
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `SalesMemo-${orderNumber}-${formatToSave}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   useEffect(() => {
@@ -1216,6 +1286,14 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
           >
             <MessageCircle className="w-3.5 h-3.5" />
             <span>WhatsApp</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSaveReceiptCopy(paperFormat)}
+            className="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Save Copy</span>
           </button>
           <button
             type="button"

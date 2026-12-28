@@ -308,6 +308,7 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
   const [isHeldOrdersModalOpen, setIsHeldOrdersModalOpen] = useState(false);
   const [isThermalModalOpen, setIsThermalModalOpen] = useState(false);
   const [autoPrintThermal, setAutoPrintThermal] = useState(false);
+  const [showCompletedMemo, setShowCompletedMemo] = useState(false);
   const [draftInvoiceNumber, setDraftInvoiceNumber] = useState<string>(() => createNextInvoiceNumber());
   const [lastCompletedMemo, setLastCompletedMemo] = useState<{
     orderNumber: string;
@@ -1111,7 +1112,12 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
     setSelectedDoctor(null);
     setIsPrescriptionHubSale(false);
 
-    addToast(`Dispensed verified! Receipt dispatched via ${method.toUpperCase()}`, 'success');
+    addToast(
+      method === 'save_show'
+        ? `Sale saved (${invoiceNumber}) — showing receipt`
+        : `Dispensed verified! Receipt dispatched via ${method.toUpperCase()}`,
+      'success'
+    );
 
     if (method === 'whatsapp') {
       const waLabel =
@@ -1139,7 +1145,12 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
         trxRef: memoSnapshot.mfsOrCardRef,
       });
       window.open(waUrl, '_blank', 'noopener,noreferrer');
+    } else if (method === 'save_show') {
+      setShowCompletedMemo(true);
+      setAutoPrintThermal(false);
+      setIsThermalModalOpen(true);
     } else if (method === 'print' || method === 'both') {
+      setShowCompletedMemo(true);
       setAutoPrintThermal(true);
       setIsThermalModalOpen(true);
     }
@@ -1866,7 +1877,9 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
 
       {/* Official English Sales Memo / Tax Invoice Modal */}
       {(() => {
-        const useCompleted = Boolean(lastCompletedMemo && (autoPrintThermal || cart.length === 0));
+        const useCompleted = Boolean(
+          lastCompletedMemo && (autoPrintThermal || showCompletedMemo || cart.length === 0)
+        );
         const liveGrossSubtotal = Number(cart.reduce((sum, item) => sum + item.price * item.qty, 0).toFixed(2));
         const liveItemDisc = Number(Math.max(0, liveGrossSubtotal - subtotal).toFixed(2));
         const liveTotalDisc = Number((liveItemDisc + discount).toFixed(2));
@@ -1950,6 +1963,7 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
             isOpen={isThermalModalOpen}
             onClose={() => {
               setIsThermalModalOpen(false);
+              setShowCompletedMemo(false);
               if (autoPrintThermal) {
                 setAutoPrintThermal(false);
               }
