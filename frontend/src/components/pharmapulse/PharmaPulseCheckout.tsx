@@ -133,8 +133,8 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
     }
     const rawVal = parseFloat(specialDiscTakaInput);
     const cleanTaka = isNaN(rawVal) ? 0 : Math.max(0, Math.min(subtotal, rawVal));
-    const pct = Number(((cleanTaka / subtotal) * 100).toFixed(4));
-    if (Math.abs(pct - specialDiscPercent) > 0.0001) {
+    const pct = (cleanTaka / subtotal) * 100;
+    if (Math.abs(pct - specialDiscPercent) > 0.000001) {
       onChangeSpecialDiscPercent?.(pct);
     }
   }, [subtotal, specialDiscMode, specialDiscTakaInput, specialDiscPercent, onChangeSpecialDiscPercent]);
@@ -475,10 +475,7 @@ export const PharmaPulseCheckout: React.FC<PharmaPulseCheckoutProps> = ({
                         : subtotal > 0
                         ? Math.max(0, Math.min(subtotal, rawVal))
                         : Math.max(0, rawVal);
-                      const pct =
-                        subtotal > 0
-                          ? Number(((cleanTaka / subtotal) * 100).toFixed(4))
-                          : 0;
+                      const pct = subtotal > 0 ? (cleanTaka / subtotal) * 100 : 0;
                       if (onChangeSpecialDiscPercent) {
                         onChangeSpecialDiscPercent(pct);
                       } else if (onToggleSpecialDisc) {

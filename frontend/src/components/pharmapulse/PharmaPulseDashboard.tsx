@@ -403,29 +403,33 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
     } catch {}
   }, [isDarkMode]);
 
-  // Real-time calculation engine
-  const subtotal = cart.reduce((sum, item) => {
-    const itemTotal = item.price * item.qty * (1 - item.disc / 100);
-    return sum + itemTotal;
-  }, 0);
+  // Real-time calculation engine (paisa-rounded to prevent floating-point 1 Tk floor drift)
+  const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+  const subtotal = round2(
+    cart.reduce((sum, item) => {
+      const itemTotal = item.price * item.qty * (1 - item.disc / 100);
+      return sum + itemTotal;
+    }, 0)
+  );
 
   const loyaltyDiscount = loyaltyApplied && selectedCustomer
     ? Math.min(
         subtotal,
-        Math.round((selectedCustomer.loyaltyPoints || 0) * CustomerService.getLoyaltyConfig().redemptionRatePerPoint * 100) / 100
+        round2((selectedCustomer.loyaltyPoints || 0) * CustomerService.getLoyaltyConfig().redemptionRatePerPoint)
       )
     : 0.00;
-  const specialDiscount = (subtotal * Math.max(0, specialDiscPercent)) / 100;
-  const discount = specialDiscount + loyaltyDiscount;
+  const specialDiscount = round2((subtotal * Math.max(0, specialDiscPercent)) / 100);
+  const discount = round2(specialDiscount + loyaltyDiscount);
 
-  const taxableAmount = Math.max(0, subtotal - discount);
-  const tax = isVatEnabled ? (taxableAmount * (vatPercent / 100)) : 0;
+  const taxableAmount = Math.max(0, round2(subtotal - discount));
+  const tax = isVatEnabled ? round2(taxableAmount * (vatPercent / 100)) : 0;
 
-  const calculatedTotal = taxableAmount + tax;
-  const grandTotal = Math.floor(calculatedTotal);
-  const roundOff = calculatedTotal - grandTotal;
+  const calculatedTotal = round2(taxableAmount + tax);
+  const grandTotal = Math.floor(calculatedTotal + 1e-9);
+  const roundOff = round2(calculatedTotal - grandTotal);
 
-  const changeDue = Math.max(0, tenderedAmount - grandTotal);
+  const changeDue = Math.max(0, round2(tenderedAmount - grandTotal));
 
   // Item management callbacks
   const handleUpdateQty = (id: number, delta: number) => {
