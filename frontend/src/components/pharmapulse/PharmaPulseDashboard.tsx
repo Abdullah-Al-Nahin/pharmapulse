@@ -956,8 +956,13 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
         : undefined;
 
     const resolvedCashierName = currentUser?.name || 'Duty Pharmacist';
-    const resolvedBranchId = currentUser?.branchId || 'HQ-MAIN';
-    const resolvedBranchName = currentUser?.branchName || 'Main Branch';
+    const activeBranch = BranchService.resolveBranch(currentUser?.branchId, currentUser?.branchName);
+    const resolvedBranchId = activeBranch?.id || currentUser?.branchId || 'HQ-MAIN';
+    const resolvedBranchName = activeBranch?.name || currentUser?.branchName || 'Main Branch';
+    const resolvedBranchCode = activeBranch?.code || 'HQ-MAIN';
+    const resolvedBranchAddress = activeBranch?.address || '';
+    const resolvedBranchPhone = activeBranch?.phone || '';
+    const resolvedDgdaLicense = activeBranch?.licenseNo || '';
 
     const memoSnapshot = {
       orderNumber: invoiceNumber,
@@ -987,6 +992,10 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
       cashierRole: currentUser?.roleName || 'Pharmacist',
       branchId: resolvedBranchId,
       branchName: resolvedBranchName,
+      branchCode: resolvedBranchCode,
+      branchAddress: resolvedBranchAddress,
+      branchPhone: resolvedBranchPhone,
+      dgdaLicense: resolvedDgdaLicense,
     };
 
     try {
@@ -1937,10 +1946,15 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
               cashierRole: lastCompletedMemo.cashierRole,
               branchId: lastCompletedMemo.branchId,
               branchName: lastCompletedMemo.branchName,
+              branchCode: (lastCompletedMemo as any).branchCode,
+              branchAddress: (lastCompletedMemo as any).branchAddress,
+              branchPhone: (lastCompletedMemo as any).branchPhone,
+              dgdaLicense: (lastCompletedMemo as any).dgdaLicense,
             }
           : (() => {
               const splitPaidPreview = Number(splitCash || 0) + Number(splitMfs || 0) + Number(splitCard || 0);
               const splitDuePreview = paymentMethod === 'split' ? Math.max(0, Number((grandTotal - splitPaidPreview).toFixed(2))) : 0;
+              const draftBranch = BranchService.resolveBranch(currentUser?.branchId, currentUser?.branchName);
               return {
                 cart,
                 subtotal: liveGrossSubtotal,
@@ -1977,8 +1991,12 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
                 customerLoyaltyPoints: selectedCustomer?.loyaltyPoints,
                 cashierName: currentUser?.name || 'Duty Pharmacist',
                 cashierRole: currentUser?.roleName || 'Pharmacist',
-                branchId: currentUser?.branchId || 'HQ-MAIN',
-                branchName: currentUser?.branchName || 'Main Branch',
+                branchId: draftBranch?.id || currentUser?.branchId || 'HQ-MAIN',
+                branchName: draftBranch?.name || currentUser?.branchName || 'Main Branch',
+                branchCode: draftBranch?.code,
+                branchAddress: draftBranch?.address,
+                branchPhone: draftBranch?.phone,
+                dgdaLicense: draftBranch?.licenseNo,
               };
             })();
 

@@ -113,7 +113,45 @@ export class BranchService {
   }
 
   public static getBranchById(branchId: string): BranchInfo | undefined {
-    return this.getBranches().find((b) => b.id === branchId || b.code.toLowerCase() === branchId.toLowerCase());
+    const clean = (branchId || '').trim().toLowerCase();
+    if (!clean) return undefined;
+    return this.getBranches().find(
+      (b) => b.id === branchId || b.code.toLowerCase() === clean || b.name.toLowerCase() === clean
+    );
+  }
+
+  public static resolveBranch(branchId?: string, branchName?: string): BranchInfo | undefined {
+    const branches = this.getBranches();
+    if (branches.length === 0) return undefined;
+
+    const cleanId = (branchId || '').trim();
+    const cleanIdLower = cleanId.toLowerCase();
+    const genericTokens = new Set(['', 'all', 'main', 'headquarters & all branches', 'main branch']);
+
+    if (cleanId && !genericTokens.has(cleanIdLower)) {
+      const byIdOrCode = branches.find(
+        (b) => b.id === cleanId || b.code.toLowerCase() === cleanIdLower
+      );
+      if (byIdOrCode) return byIdOrCode;
+    }
+
+    const cleanName = (branchName || '').trim();
+    const cleanNameLower = cleanName.toLowerCase();
+    if (cleanName && !genericTokens.has(cleanNameLower)) {
+      const byName = branches.find(
+        (b) =>
+          b.name.toLowerCase() === cleanNameLower ||
+          (b.bnName && b.bnName.toLowerCase() === cleanNameLower) ||
+          b.code.toLowerCase() === cleanNameLower
+      );
+      if (byName) return byName;
+    }
+
+    return (
+      branches.find(
+        (b) => b.type === 'head_office' || b.id === 'HQ-MAIN' || b.code.toUpperCase() === 'HQ-MAIN'
+      ) || branches[0]
+    );
   }
 
   public static resetToFactory(): void {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Printer,
   Smartphone,
@@ -541,17 +541,41 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
 }) => {
   const { currentUser } = useAuth();
   const [paperFormat, setPaperFormat] = useState<'80mm' | 'a4'>('80mm');
+  const [branchTick, setBranchTick] = useState(0);
 
-  const resolvedBranch =
-    BranchService.getBranchById(branchId || currentUser?.branchId || 'HQ-MAIN') ||
-    BranchService.getBranches()[0];
+  useEffect(() => {
+    const unsub = BranchService.subscribe(() => setBranchTick((t) => t + 1));
+    if (isOpen) {
+      BranchService.syncFromDB().catch(() => {});
+    }
+    return unsub;
+  }, [isOpen]);
 
-  const orgName = 'Madina Eye Hospital & Central Pharmacy';
-  const displayBranchName = branchName || resolvedBranch?.name || 'Central Dispensary';
-  const displayBranchCode = branchCode || resolvedBranch?.code || 'HQ-MAIN';
-  const displayAddress = branchAddress || resolvedBranch?.address || 'Plot 12, Mirpur Main Road, Dhaka';
-  const displayPhone = branchPhone || resolvedBranch?.phone || '+880 1711-001122';
-  const displayLicense = dgdaLicense || resolvedBranch?.licenseNo || 'DGDA-DH-10492';
+  const allBranches = useMemo(() => BranchService.getBranches(), [branchTick]);
+  const headOfficeBranch =
+    allBranches.find(
+      (b) => b.type === 'head_office' || b.id === 'HQ-MAIN' || b.code.toUpperCase() === 'HQ-MAIN'
+    ) || allBranches[0];
+
+  const resolvedBranch = useMemo(
+    () =>
+      BranchService.resolveBranch(
+        branchId || currentUser?.branchId,
+        branchName || currentUser?.branchName
+      ),
+    [branchId, branchName, currentUser?.branchId, currentUser?.branchName, branchTick]
+  );
+
+  const genericBranchNames = new Set(['', 'all', 'main branch', 'headquarters & all branches']);
+  const explicitBranchName =
+    branchName && !genericBranchNames.has(branchName.trim().toLowerCase()) ? branchName.trim() : '';
+
+  const orgName = headOfficeBranch?.name || 'Madina Eye Hospital & Central Pharmacy';
+  const displayBranchName = resolvedBranch?.name || explicitBranchName || 'Central Dispensary';
+  const displayBranchCode = resolvedBranch?.code || branchCode || 'HQ-MAIN';
+  const displayAddress = resolvedBranch?.address || branchAddress || 'Plot 12, Mirpur Main Road, Dhaka';
+  const displayPhone = resolvedBranch?.phone || branchPhone || '+880 1711-001122';
+  const displayLicense = resolvedBranch?.licenseNo || dgdaLicense || 'DGDA-DH-10492';
   const vatBinNo = '00482910-0201 (Mushak-6.3)';
 
   const issuedDateObj = invoiceDate ? new Date(invoiceDate) : new Date();
