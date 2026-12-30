@@ -178,13 +178,12 @@ export function scoreMedicineMatch(
     return { score: 1050, matchReason: 'Exact Batch' };
   }
 
-  // Strict first-part (prefix) matching only — no middle or trailing substring matches
+  // Strict first-part (prefix) matching on medicine name / brand / barcode / SKU only
   if (barcode && barcode.startsWith(q)) return { score: 960, matchReason: 'Barcode' };
   if (sku && sku.startsWith(q)) return { score: 940, matchReason: 'SKU' };
   if (name.startsWith(q)) return { score: 920, matchReason: 'Name' };
   if (nameWithStrength.startsWith(q)) return { score: 910, matchReason: 'Name' };
   if (brand && brand.startsWith(q)) return { score: 900, matchReason: 'Brand' };
-  if (generic && generic.startsWith(q)) return { score: 860, matchReason: 'Generic' };
   if (batchNumbers.some((bn) => bn.startsWith(q))) return { score: 820, matchReason: 'Batch' };
 
   return { score: 0, matchReason: '' };
