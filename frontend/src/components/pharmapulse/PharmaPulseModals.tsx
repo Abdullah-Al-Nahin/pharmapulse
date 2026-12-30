@@ -639,8 +639,8 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
     const bars = buildBarcodeBars(orderNumber);
     const lastBar = bars[bars.length - 1];
     const barcodeWidth = Math.max(160, lastBar ? lastBar.x + lastBar.w + 4 : 160);
-    const barcodeSvgHtml = `<svg width="${barcodeWidth}" height="32" viewBox="0 0 ${barcodeWidth} 32" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="${barcodeWidth}" height="32" fill="#ffffff"/>${bars
-      .map((b) => `<rect x="${b.x}" y="2" width="${b.w}" height="28" fill="#0f172a"/>`)
+    const barcodeSvgHtml = `<svg width="${barcodeWidth}" height="32" viewBox="0 0 ${barcodeWidth} 32" style="max-width:60mm;height:30px;display:block;margin:0 auto;" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="${barcodeWidth}" height="32" fill="#ffffff"/>${bars
+      .map((b) => `<rect x="${b.x}" y="1" width="${b.w}" height="30" fill="#000000"/>`)
       .join('')}</svg>`;
 
     const itemsRowsHtml = cart
@@ -675,19 +675,19 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
 
         return `
           <tr>
-            <td style="padding:5px 0;border-bottom:1px dotted #cbd5e1;">
-              <div style="display:flex;justify-content:space-between;font-weight:700;color:#0f172a;font-size:11px;">
-                <span>${idx + 1}. ${escapeHtml(item.name)}</span>
-                <span style="font-family:monospace;">Tk ${lineNet.toFixed(2)}</span>
+            <td style="padding:3.5px 0;border-bottom:1px dashed #000000;color:#000000;">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;font-weight:700;color:#000000;font-size:10.5px;">
+                <span style="min-width:0;word-break:break-word;">${idx + 1}. ${escapeHtml(item.name)}</span>
+                <span style="font-family:Arial,Helvetica,sans-serif;white-space:nowrap;flex-shrink:0;font-weight:800;">Tk ${lineNet.toFixed(2)}</span>
               </div>
-              <div style="display:flex;justify-content:space-between;font-size:9.5px;color:#475569;margin-top:1px;">
-                <span>${escapeHtml(item.sub)}${item.company ? ` • ${escapeHtml(item.company)}` : ''}</span>
-                <span style="font-family:monospace;">${item.qty} x ${item.price.toFixed(2)}${item.disc ? ` (-${item.disc}%)` : ''}</span>
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;font-size:9px;color:#000000;font-weight:600;margin-top:1px;">
+                <span style="min-width:0;word-break:break-word;">${escapeHtml(item.sub)}${item.company ? ` • ${escapeHtml(item.company)}` : ''}</span>
+                <span style="white-space:nowrap;flex-shrink:0;">${item.qty}×${item.price.toFixed(2)}${item.disc ? ` (-${item.disc}%)` : ''}</span>
               </div>
-              <div style="font-size:9px;color:#334155;font-family:monospace;margin-top:1px;">
+              <div style="font-size:8.5px;color:#000000;font-weight:600;margin-top:1px;">
                 Batch: ${escapeHtml(item.batch || 'N/A')} | Exp: ${escapeHtml(item.exp || 'N/A')}
               </div>
-              ${notes.length ? `<div style="font-size:8.5px;color:#b45309;font-weight:600;margin-top:1px;">* ${escapeHtml(notes.join(' • '))}</div>` : ''}
+              ${notes.length ? `<div style="font-size:8.5px;color:#000000;font-weight:700;margin-top:1px;">* ${escapeHtml(notes.join(' • '))}</div>` : ''}
             </td>
           </tr>
         `;
@@ -827,69 +827,127 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
   <meta charset="utf-8" />
   <title>POS Memo - ${escapeHtml(orderNumber)}</title>
   <style>
-    @page { size: 80mm auto; margin: 3mm; }
-    * { box-sizing: border-box; }
-    body, button, table, th, td { font-family: Arial, Helvetica, sans-serif; }
-    body { margin: 0 auto; width: 74mm; color: #0f172a; background: #ffffff; font-size: 10.5px; line-height: 1.35; }
-    .toolbar { display:flex; justify-content:space-between; margin-bottom:8px; }
-    .btn { padding:5px 10px; border-radius:4px; border:1px solid #059669; background:#059669; color:#fff; font-weight:700; font-size:11px; cursor:pointer; }
-    .btn-sec { background:#f1f5f9; color:#0f172a; border-color:#cbd5e1; }
-    @media print { .toolbar { display:none !important; } body { width: 100%; } }
-    .center { text-align:center; }
-    .divider { border-top:1px dashed #64748b; margin:6px 0; }
-    .row { display:flex; justify-content:space-between; margin-bottom:2px; }
-    table { width:100%; border-collapse:collapse; }
+    @page { size: 80mm auto; margin: 0mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      background: #ffffff;
+      color: #000000;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 10px;
+      line-height: 1.28;
+      -webkit-font-smoothing: none;
+    }
+    .toolbar {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 72mm;
+      margin: 8px auto 6px auto;
+      padding: 6px 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #f8fafc;
+    }
+    .toolbar-row { display: flex; justify-content: space-between; gap: 6px; }
+    .hint { font-size: 9px; color: #334155; text-align: center; line-height: 1.25; }
+    .btn { padding: 5px 10px; border-radius: 4px; border: 1px solid #059669; background: #059669; color: #fff; font-weight: 700; font-size: 11px; cursor: pointer; }
+    .btn-sec { background: #ffffff; color: #0f172a; border-color: #94a3b8; }
+    .receipt {
+      width: 68mm;
+      max-width: 68mm;
+      margin: 0 auto;
+      padding: 2mm 1.5mm 3mm 1.5mm;
+      color: #000000;
+      background: #ffffff;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .center { text-align: center; }
+    .divider { border-top: 1px dashed #000000; margin: 4px 0; }
+    .solid-line { border-top: 1.5px solid #000000; margin: 4px 0; }
+    .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; margin-bottom: 1.5px; color: #000000; font-weight: 600; }
+    .row > span:first-child { min-width: 0; word-break: break-word; }
+    .row > span:last-child, .row > strong:last-child { white-space: nowrap; flex-shrink: 0; text-align: right; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    @media print {
+      .toolbar { display: none !important; }
+      html, body {
+        width: 68mm !important;
+        max-width: 68mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+      }
+      .receipt {
+        width: 68mm !important;
+        max-width: 68mm !important;
+        margin: 0 !important;
+        padding: 1mm 1.5mm 2mm 1.5mm !important;
+        page-break-before: avoid !important;
+        page-break-after: avoid !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+      }
+    }
   </style>
 </head>
 <body>
   <div class="toolbar">
-    <button class="btn btn-sec" onclick="window.close()">Close</button>
-    <button class="btn" onclick="window.print()">Print 80mm Slip</button>
-  </div>
-  <div class="center">
-    <div style="font-size:12.5px;font-weight:900;text-transform:uppercase;">${escapeHtml(orgName)}</div>
-    <div style="font-size:10px;font-weight:600;">${escapeHtml(displayBranchName)} (${escapeHtml(displayBranchCode)})</div>
-    <div style="font-size:9px;color:#475569;">${escapeHtml(displayAddress)}</div>
-    <div style="font-size:9px;color:#475569;">Tel: ${escapeHtml(displayPhone)} | Lic: ${escapeHtml(displayLicense)}</div>
-    <div style="font-size:8.5px;color:#475569;">BIN/VAT: ${escapeHtml(vatBinNo)}</div>
-    <div style="margin-top:4px;font-size:10px;font-weight:900;border-top:1px solid #0f172a;border-bottom:1px solid #0f172a;padding:2px 0;">SALES MEMO / TAX INVOICE</div>
-  </div>
-  <div style="margin-top:6px;font-size:9.5px;">
-    <div class="row"><span>Invoice No:</span><strong style="font-family:monospace;">${escapeHtml(orderNumber)}</strong></div>
-    <div class="row"><span>Date & Time:</span><span>${escapeHtml(formattedDateTime)}</span></div>
-    <div class="row"><span>Served By:</span><span>${escapeHtml(effectiveCashier)}</span></div>
-    <div class="row"><span>Patient/Cust:</span><strong>${escapeHtml(customerName)}${customerPhone ? ` (${escapeHtml(customerPhone)})` : ''}</strong></div>
-    ${doctorDisplay ? `<div class="row"><span>Prescriber:</span><span>${escapeHtml(doctorDisplay)}</span></div>` : ''}
-    <div class="row"><span>Payment:</span><strong>${escapeHtml(paymentMethodLabel)} [${escapeHtml(statusBadge.label)}]</strong></div>
-  </div>
-  <div class="divider"></div>
-  <table>
-    <tbody>${itemsRowsHtml}</tbody>
-  </table>
-  <div class="divider"></div>
-  <div style="font-size:10px;">
-    <div class="row"><span>Items / Total Qty:</span><span>${cart.length} item(s) / ${totalUnits} unit(s)</span></div>
-    <div class="row"><span>Gross MRP Subtotal:</span><span style="font-family:monospace;">Tk ${subtotal.toFixed(2)}</span></div>
-    <div class="row" style="color:#c2410c;"><span>Discount${effectiveDiscountPct > 0 ? ` (${effectiveDiscountPct}%)` : ''}:</span><span style="font-family:monospace;">-Tk ${discount.toFixed(2)}</span></div>
-    <div class="row"><span>Taxable Amount:</span><span style="font-family:monospace;">Tk ${taxableNet.toFixed(2)}</span></div>
-    <div class="row"><span>VAT / Tax${effectiveVatPct > 0 ? ` (${effectiveVatPct}%)` : ''}:</span><span style="font-family:monospace;">+Tk ${tax.toFixed(2)}</span></div>
-    ${Math.abs(computedRoundOff) >= 0.005 ? `<div class="row"><span>Round-Off:</span><span style="font-family:monospace;">${computedRoundOff >= 0 ? '+' : '-'}Tk ${Math.abs(computedRoundOff).toFixed(2)}</span></div>` : ''}
-    <div class="row" style="border-top:1px solid #0f172a;padding-top:3px;margin-top:3px;font-size:12px;font-weight:900;">
-      <span>NET PAYABLE:</span><span style="font-family:monospace;">Tk ${grandTotal.toFixed(2)}</span>
+    <div class="toolbar-row">
+      <button class="btn btn-sec" onclick="window.close()">Close</button>
+      <button class="btn" onclick="window.print()">Print 80mm Slip</button>
     </div>
-    <div style="font-size:8.5px;color:#334155;font-style:italic;margin:2px 0 4px;">${escapeHtml(amountToEnglishWords(grandTotal))}</div>
-    ${effectiveCashPaid > 0 ? `<div class="row"><span>Cash Tendered:</span><span style="font-family:monospace;">Tk ${effectiveCashTendered.toFixed(2)}</span></div>` : ''}
-    ${effectiveChangeDue > 0 ? `<div class="row" style="font-weight:700;"><span>Change Due:</span><span style="font-family:monospace;">Tk ${effectiveChangeDue.toFixed(2)}</span></div>` : ''}
-    ${mfsOrCardPaid > 0 ? `<div class="row"><span>Digital / Card Paid:</span><span style="font-family:monospace;">Tk ${mfsOrCardPaid.toFixed(2)}</span></div>` : ''}
-    ${dueAmount > 0 ? `<div class="row" style="color:#be123c;font-weight:800;"><span>Balance Due:</span><span style="font-family:monospace;">Tk ${dueAmount.toFixed(2)}</span></div>` : ''}
+    <div class="hint">Print setup: <strong>Paper: 80mm</strong> • <strong>Margins: None</strong> • <strong>Scale: 100%</strong> • Headers/Footers: Off</div>
   </div>
-  <div class="divider"></div>
-  <div class="center">
-    ${barcodeSvgHtml}
-    <div style="font-family:monospace;font-size:8.5px;font-weight:700;margin-top:2px;">REF: ${escapeHtml(orderNumber)}</div>
-    <div style="font-size:8.5px;color:#334155;margin-top:4px;line-height:1.35;">
-      <strong>RETURN POLICY:</strong> Exchange within 7 days with original memo, intact seal &amp; matching Batch No. Cold-chain, insulin, opened bottles &amp; cut strips are non-returnable.<br/>
-      FEFO &amp; DGDA Quality Verified • Thank you for trusting us.
+  <div class="receipt">
+    <div class="center">
+      <div style="font-size:12px;font-weight:900;text-transform:uppercase;color:#000000;letter-spacing:-0.01em;">${escapeHtml(orgName)}</div>
+      <div style="font-size:9.5px;font-weight:700;color:#000000;">${escapeHtml(displayBranchName)} (${escapeHtml(displayBranchCode)})</div>
+      <div style="font-size:8.5px;font-weight:600;color:#000000;">${escapeHtml(displayAddress)}</div>
+      <div style="font-size:8.5px;font-weight:600;color:#000000;">Tel: ${escapeHtml(displayPhone)} | Lic: ${escapeHtml(displayLicense)}</div>
+      <div style="font-size:8px;font-weight:600;color:#000000;">BIN/VAT: ${escapeHtml(vatBinNo)}</div>
+      <div style="margin-top:4px;font-size:9.5px;font-weight:900;border-top:1.5px solid #000000;border-bottom:1.5px solid #000000;padding:2px 0;color:#000000;">SALES MEMO / TAX INVOICE</div>
+    </div>
+    <div style="margin-top:4px;font-size:9px;">
+      <div class="row"><span>Invoice No:</span><strong style="font-weight:800;">${escapeHtml(orderNumber)}</strong></div>
+      <div class="row"><span>Date &amp; Time:</span><span>${escapeHtml(formattedDateTime)}</span></div>
+      <div class="row"><span>Served By:</span><span>${escapeHtml(effectiveCashier)}</span></div>
+      <div class="row"><span>Patient/Cust:</span><strong>${escapeHtml(customerName)}${customerPhone ? ` (${escapeHtml(customerPhone)})` : ''}</strong></div>
+      ${doctorDisplay ? `<div class="row"><span>Prescriber:</span><span>${escapeHtml(doctorDisplay)}</span></div>` : ''}
+      <div class="row"><span>Payment:</span><strong>${escapeHtml(paymentMethodLabel)} [${escapeHtml(statusBadge.label)}]</strong></div>
+    </div>
+    <div class="divider"></div>
+    <table>
+      <tbody>${itemsRowsHtml}</tbody>
+    </table>
+    <div style="font-size:9.5px;margin-top:3px;">
+      <div class="row"><span>Items / Total Qty:</span><span>${cart.length} item(s) / ${totalUnits} unit(s)</span></div>
+      <div class="row"><span>Gross MRP Subtotal:</span><span>Tk ${subtotal.toFixed(2)}</span></div>
+      <div class="row"><span>Discount${effectiveDiscountPct > 0 ? ` (${effectiveDiscountPct}%)` : ''}:</span><span>-Tk ${discount.toFixed(2)}</span></div>
+      <div class="row"><span>Taxable Amount:</span><span>Tk ${taxableNet.toFixed(2)}</span></div>
+      <div class="row"><span>VAT / Tax${effectiveVatPct > 0 ? ` (${effectiveVatPct}%)` : ''}:</span><span>+Tk ${tax.toFixed(2)}</span></div>
+      ${Math.abs(computedRoundOff) >= 0.005 ? `<div class="row"><span>Round-Off:</span><span>${computedRoundOff >= 0 ? '+' : '-'}Tk ${Math.abs(computedRoundOff).toFixed(2)}</span></div>` : ''}
+      <div class="solid-line"></div>
+      <div class="row" style="font-size:12px;font-weight:900;padding:1px 0;">
+        <span>NET PAYABLE:</span><span style="font-weight:900;">Tk ${grandTotal.toFixed(2)}</span>
+      </div>
+      <div style="font-size:8px;color:#000000;font-weight:600;font-style:italic;margin:1px 0 3px;">${escapeHtml(amountToEnglishWords(grandTotal))}</div>
+      ${effectiveCashPaid > 0 ? `<div class="row"><span>Cash Tendered:</span><span>Tk ${effectiveCashTendered.toFixed(2)}</span></div>` : ''}
+      ${effectiveChangeDue > 0 ? `<div class="row" style="font-weight:800;"><span>Change Due:</span><strong style="font-weight:900;">Tk ${effectiveChangeDue.toFixed(2)}</strong></div>` : ''}
+      ${mfsOrCardPaid > 0 ? `<div class="row"><span>Digital / Card Paid:</span><span>Tk ${mfsOrCardPaid.toFixed(2)}</span></div>` : ''}
+      ${dueAmount > 0 ? `<div class="row" style="font-weight:900;"><span>Balance Due:</span><strong style="font-weight:900;">Tk ${dueAmount.toFixed(2)}</strong></div>` : ''}
+    </div>
+    <div class="divider"></div>
+    <div class="center">
+      ${barcodeSvgHtml}
+      <div style="font-size:8.5px;font-weight:800;color:#000000;margin-top:2px;">REF: ${escapeHtml(orderNumber)}</div>
+      <div style="font-size:7.8px;font-weight:600;color:#000000;margin-top:3px;line-height:1.28;text-align:center;">
+        <strong>RETURN POLICY:</strong> Exchange within 7 days with original memo, intact seal &amp; matching Batch No. Cold-chain, insulin, opened bottles &amp; cut strips are non-returnable.<br/>
+        <strong>FEFO &amp; DGDA Quality Verified • Thank you for trusting us.</strong>
+      </div>
     </div>
   </div>
 </body>
@@ -900,7 +958,8 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
 
   const handlePrintMemo = (formatToPrint: '80mm' | 'a4' = paperFormat) => {
     const html = buildReceiptHtml(formatToPrint);
-    const popup = window.open('', '_blank', 'width=920,height=780');
+    const winSize = formatToPrint === '80mm' ? 'width=390,height=720' : 'width=920,height=780';
+    const popup = window.open('', '_blank', winSize);
     if (!popup) {
       window.print();
       return;
