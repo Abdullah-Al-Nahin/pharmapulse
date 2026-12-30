@@ -324,7 +324,7 @@ export const PharmaPulseHeader: React.FC<PharmaPulseHeaderProps> = ({
   return (
     <header className="h-14 sm:h-16 px-2.5 sm:px-4 lg:px-6 bg-white dark:bg-[#12161f] border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0 z-30">
       {/* Left: Mobile Drawer Toggle + Store Node & Live Top Medicine Searchbar */}
-      <div className="flex items-center gap-2 sm:gap-3 lg:gap-4 flex-1 min-w-0 max-w-2xl">
+      <div className="flex items-center gap-2 sm:gap-2.5 lg:gap-3 flex-1 min-w-0">
         {onOpenMobileMenu && (
           <button
             type="button"
@@ -336,16 +336,16 @@ export const PharmaPulseHeader: React.FC<PharmaPulseHeaderProps> = ({
           </button>
         )}
 
-        {/* Branch / Terminal Pill */}
+        {/* Branch / Terminal Pill (only on very wide screens so laptop searchbar always has full width) */}
         <div
-          className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 text-xs shadow-2xs shrink-0"
+          className="hidden 2xl:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 text-xs shadow-2xs shrink-0"
           title={`Active Branch: ${displayBranchName} (${displayBranchCode})`}
         >
           <span className="relative flex h-2 w-2">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
           </span>
-          <span className="font-bold text-slate-700 dark:text-slate-200 truncate max-w-[170px]">
+          <span className="font-bold text-slate-700 dark:text-slate-200 truncate max-w-[140px]">
             {displayBranchName}
           </span>
           <span className="text-slate-400 dark:text-slate-600">•</span>
@@ -355,13 +355,13 @@ export const PharmaPulseHeader: React.FC<PharmaPulseHeaderProps> = ({
         </div>
 
         {/* Live Global Medicine Searchbar */}
-        <div ref={searchContainerRef} className="relative w-full min-w-0 flex-1">
+        <div ref={searchContainerRef} className="relative flex-1 min-w-[150px] max-w-xl">
           <div
             onClick={() => {
               searchInputRef.current?.focus();
               if (searchQuery.trim()) setIsSearchOpen(true);
             }}
-            className={`w-full min-w-0 flex items-center rounded-xl border px-2.5 sm:px-3.5 py-1.5 sm:py-2 transition ${
+            className={`w-full min-w-0 overflow-hidden flex items-center rounded-xl border px-2.5 sm:px-3.5 py-1.5 sm:py-2 transition ${
               isSearchOpen && searchQuery.trim()
                 ? 'bg-white dark:bg-slate-800 border-emerald-500 ring-2 ring-emerald-500/20'
                 : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-white dark:hover:bg-slate-800'
@@ -724,11 +724,11 @@ export const PharmaPulseHeader: React.FC<PharmaPulseHeaderProps> = ({
           <button
             onClick={onOpenBarcodeScanner}
             title="Smart Barcode Scanner (F3)"
-            className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-emerald-50 dark:hover:bg-emerald-950/50 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-300 dark:hover:border-emerald-800 transition cursor-pointer"
+            className="flex items-center gap-1.5 px-2 xl:px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-emerald-50 dark:hover:bg-emerald-950/50 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-300 dark:hover:border-emerald-800 transition cursor-pointer"
           >
             <Scan className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span className="hidden md:inline">Scanner</span>
-            <kbd className="hidden md:inline font-mono text-[9px] font-bold px-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-500">
+            <span className="hidden xl:inline">Scanner</span>
+            <kbd className="hidden xl:inline font-mono text-[9px] font-bold px-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-500">
               F3
             </kbd>
           </button>
@@ -739,10 +739,10 @@ export const PharmaPulseHeader: React.FC<PharmaPulseHeaderProps> = ({
           <button
             onClick={onOpenInventoryAnomalies}
             title="AI Inventory Alerts"
-            className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-bold hover:bg-amber-100 transition cursor-pointer"
+            className="flex items-center gap-1 sm:gap-1.5 px-2 xl:px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-bold hover:bg-amber-100 transition cursor-pointer"
           >
             <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-            <span className="hidden sm:inline">Alerts</span>
+            <span className="hidden xl:inline">Alerts</span>
             <span className="w-4 h-4 rounded-full bg-amber-500 text-white text-[10px] flex items-center justify-center font-bold">
               {anomalyCount}
             </span>
@@ -754,10 +754,10 @@ export const PharmaPulseHeader: React.FC<PharmaPulseHeaderProps> = ({
           <button
             onClick={onOpenShortcuts}
             title="Keyboard Shortcuts"
-            className="hidden lg:flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+            className="hidden lg:flex items-center gap-1 px-2 xl:px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
           >
             <Keyboard className="w-3.5 h-3.5 text-slate-500" />
-            <span className="text-[11px]">Hotkeys</span>
+            <span className="hidden xl:inline text-[11px]">Hotkeys</span>
           </button>
         )}
 
@@ -767,14 +767,14 @@ export const PharmaPulseHeader: React.FC<PharmaPulseHeaderProps> = ({
             type="button"
             onClick={onToggleCompactPos}
             title={isCompactPos ? 'Standard POS Spacing' : 'Compact Counter Mode (1366×768)'}
-            className={`hidden lg:flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+            className={`hidden lg:flex items-center gap-1 px-2 xl:px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
               isCompactPos
                 ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
                 : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
             }`}
           >
             {isCompactPos ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
-            <span className="text-[11px]">Compact</span>
+            <span className="hidden xl:inline text-[11px]">Compact</span>
           </button>
         )}
 

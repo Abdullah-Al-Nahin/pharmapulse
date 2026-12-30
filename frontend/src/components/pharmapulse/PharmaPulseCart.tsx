@@ -20,6 +20,7 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronUp,
+  Loader2,
 } from 'lucide-react';
 import { PharmaCartItem, AlternativeDrug } from '../../types/pharmapulse';
 import { PharmacyService } from '../../services/pharmacyService';
@@ -28,6 +29,12 @@ import { getCurrentLocale, subscribeLocale } from '../../utils/i18nFormatter';
 import { playScannerBeep } from '../../utils/scannerAudio';
 import { detectCartClinicalAlerts } from '../../utils/posClinicalAndShare';
 import { focusEl, focusFirstAvailable, isCaretAtEnd, isCaretAtStart } from '../../utils/posKeyboard';
+import { inventoryApi } from '../../lib/api';
+import {
+  mergeApiMedicinesWithCache,
+  pickBackendSearchTerm,
+  searchMedicinesLive,
+} from '../../utils/medicineLiveSearch';
 
 interface PharmaPulseCartProps {
   cart: PharmaCartItem[];
@@ -224,8 +231,13 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
     };
   }, [cart, stockTick, refreshTrigger]);
 
-  // Live catalog from backend
+  // Live catalog from backend + cancellable per-character live fetch
   const [searchCatalog, setSearchCatalog] = React.useState<any[]>([]);
+  const [remoteSearchProducts, setRemoteSearchProducts] = React.useState<any[]>([]);
+  const [isLiveSearching, setIsLiveSearching] = React.useState(false);
+  const liveAbortRef = useRef<AbortController | null>(null);
+  const liveTimerRef = useRef<number | null>(null);
+  const liveSeqRef = useRef(0);
 
   React.useEffect(() => {
     let mounted = true;
@@ -239,20 +251,112 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
     };
   }, [refreshTrigger, stockTick]);
 
+  React.useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (liveTimerRef.current !== null) {
+      window.clearTimeout(liveTimerRef.current);
+      liveTimerRef.current = null;
+    }
+    if (liveAbortRef.current) {
+      liveAbortRef.current.abort();
+      liveAbortRef.current = null;
+    }
+    if (!trimmed) {
+      setRemoteSearchProducts([]);
+      setIsLiveSearching(false);
+      return;
+    }
+
+    const seq = ++liveSeqRef.current;
+    setIsLiveSearching(true);
+    liveTimerRef.current = window.setTimeout(async () => {
+      const controller = new AbortController();
+      liveAbortRef.current = controller;
+      try {
+        const res = await inventoryApi.getMedicines(
+          { search: pickBackendSearchTerm(trimmed), take: 500 },
+          { signal: controller.signal }
+        );
+        if (liveSeqRef.current !== seq) return;
+        if (Array.isArray(res)) setRemoteSearchProducts(res);
+      } catch (err: any) {
+        if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') return;
+      } finally {
+        if (liveSeqRef.current === seq) setIsLiveSearching(false);
+      }
+    }, 65);
+
+    return () => {
+      if (liveTimerRef.current !== null) {
+        window.clearTimeout(liveTimerRef.current);
+        liveTimerRef.current = null;
+      }
+      if (liveAbortRef.current) {
+        liveAbortRef.current.abort();
+        liveAbortRef.current = null;
+      }
+    };
+  }, [searchQuery]);
+
   const inStockCatalog = searchCatalog.filter((m) => (Number(m.stock) || 0) > 0);
 
-  const filteredCatalog = searchQuery.trim()
-    ? inStockCatalog.filter((m) => {
-        const q = searchQuery.trim().toLowerCase();
-        return (
-          m.name.toLowerCase().includes(q) ||
-          (m.sub && m.sub.toLowerCase().includes(q)) ||
-          (m.batch && m.batch.toLowerCase().includes(q)) ||
-          (m.barcode && m.barcode.toLowerCase().includes(q)) ||
-          (m.sku && m.sku.toLowerCase().includes(q))
-        );
-      })
-    : [];
+  const filteredCatalog = useMemo(() => {
+    const q = searchQuery.trim();
+    if (!q) return [];
+    const merged = mergeApiMedicinesWithCache(
+      remoteSearchProducts,
+      PharmacyService.getMedicines(),
+      PharmacyService.getBatches()
+    );
+    const liveMatches = searchMedicinesLive(
+      q,
+      merged.medicines,
+      merged.batches,
+      currentUser?.branchId
+    );
+    // Show in-stock matches first, then out-of-stock matches so searching e.g. "be" never goes silently blank
+    const ordered = [
+      ...liveMatches.filter((r) => r.totalStock > 0),
+      ...liveMatches.filter((r) => r.totalStock <= 0),
+    ];
+    return ordered.slice(0, 80).map((r) => {
+      const med = r.medicine;
+      const batch = r.fefoBatch;
+      const expDays = batch?.expiryDate
+        ? Math.ceil((new Date(batch.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+        : null;
+      return {
+        medicineId: med.id,
+        batchId: batch?.id,
+        name: med.name,
+        sub: med.genericName || med.strength || 'Formulation Molecule',
+        company: med.manufacturer || 'Approved Pharma',
+        batch: batch ? batch.batchNumber : r.allStockExpired ? 'EXPIRED' : 'OOS',
+        exp: batch ? batch.expiryDate : 'N/A',
+        price: r.sellingPrice,
+        purchasePrice: Number(batch?.purchasePrice || med.purchasePrice || 0),
+        stock: r.totalStock,
+        allStockExpired: r.allStockExpired,
+        barcode: med.barcode || '',
+        sku: med.sku || '',
+        isUrgent: expDays !== null && expDays > 0 && expDays < 30,
+        isColdChain: r.isColdChain,
+        storageTemp: med.rackLocation || 'Room Temp',
+        isOphthalmic:
+          (med.dosageForm || '').toLowerCase().includes('drop') ||
+          (med.category || '').toLowerCase().includes('ophthalmic'),
+        afterOpeningDays:
+          (med.dosageForm || '').toLowerCase().includes('drop') ||
+          (med.category || '').toLowerCase().includes('ophthalmic')
+            ? 28
+            : undefined,
+        isRxRequired: Boolean(med.requiresPrescription),
+        dosageEn: med.description || '',
+        dosageBn: med.description || '',
+        packSize: med.packSize || 10,
+      };
+    });
+  }, [searchQuery, remoteSearchProducts, stockTick, refreshTrigger, currentUser?.branchId]);
 
   const triggerBarcodeOrItemAdd = useCallback(
     (rawQuery: string, exactBarcodeOnly: boolean): boolean => {
@@ -568,10 +672,27 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
             )}
           </div>
 
-          {/* Search Results Dropdown with Rich Specialty Badges */}
-          {showSearchDropdown && searchQuery.trim().length > 0 && filteredCatalog.length > 0 && (
-            <div className="absolute top-full left-0 right-0 mt-1.5 z-30 bg-white dark:bg-[#161b26] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl max-h-72 overflow-y-auto p-1.5 flex flex-col gap-1 animate-scale-in">
-              {filteredCatalog.map((item, idx) => (
+          {/* Search Results Dropdown with Rich Specialty Badges & Empty/OOS Feedback */}
+          {showSearchDropdown && searchQuery.trim().length > 0 && (
+            <div className="absolute top-full left-0 right-0 mt-1.5 z-30 bg-white dark:bg-[#161b26] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl max-h-80 overflow-y-auto p-1.5 flex flex-col gap-1 animate-scale-in">
+              <div className="px-2.5 py-1 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                <span>
+                  {filteredCatalog.length} {filteredCatalog.length === 1 ? 'medicine' : 'medicines'} starting with "{searchQuery.trim()}"
+                </span>
+                {isLiveSearching && (
+                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                    <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                    Live DB
+                  </span>
+                )}
+              </div>
+              {filteredCatalog.length === 0 ? (
+                <div className="py-6 px-3 text-center text-xs text-slate-500 dark:text-slate-400">
+                  {isLiveSearching
+                    ? `Searching live database for "${searchQuery.trim()}"...`
+                    : `No medicines starting with "${searchQuery.trim()}".`}
+                </div>
+              ) : filteredCatalog.map((item, idx) => (
                 <div
                   key={idx}
                   id={`search-result-${idx}`}
@@ -594,6 +715,11 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                       stock: item.stock,
                       barcode: (item as any).barcode,
                     });
+                    const hasItemStock = (Number(item.stock) || 0) > 0;
+                    if (!hasItemStock) {
+                      playScannerBeep('alert');
+                      return;
+                    }
                     playScannerBeep('success');
                     onSearchChange('');
                     onSetShowSearchDropdown(false);
@@ -641,6 +767,11 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                         stock: item.stock,
                         barcode: (item as any).barcode,
                       });
+                      const hasItemStock = (Number(item.stock) || 0) > 0;
+                      if (!hasItemStock) {
+                        playScannerBeep('alert');
+                        return;
+                      }
                       playScannerBeep('success');
                       onSearchChange('');
                       onSetShowSearchDropdown(false);
@@ -712,18 +843,24 @@ export const PharmaPulseCart: React.FC<PharmaPulseCartProps> = ({
                       <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">
                         ৳ {item.price.toFixed(2)}
                       </span>
-                      <span className="text-[10px] text-slate-400">
-                        Stock: {item.stock}
+                      <span className={`text-[10px] font-semibold ${(Number(item.stock) || 0) <= 0 ? 'text-rose-500' : 'text-slate-400'}`}>
+                        {(Number(item.stock) || 0) > 0
+                          ? `Stock: ${item.stock}`
+                          : item.allStockExpired
+                          ? 'Expired'
+                          : 'Out of Stock'}
                       </span>
                     </div>
                     <span
                       className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                        item.isUrgent
+                        (Number(item.stock) || 0) <= 0
+                          ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                          : item.isUrgent
                           ? 'bg-orange-500 text-white'
                           : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                       }`}
                     >
-                      {item.batch} ({item.exp})
+                      {(Number(item.stock) || 0) > 0 ? `${item.batch} (${item.exp})` : item.batch}
                     </span>
                   </div>
                 </div>
