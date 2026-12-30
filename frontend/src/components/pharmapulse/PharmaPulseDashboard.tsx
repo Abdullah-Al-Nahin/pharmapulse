@@ -1176,6 +1176,12 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
   };
 
   useEffect(() => {
+    setLastCompletedMemo(null);
+    setShowCompletedMemo(false);
+    setAutoPrintThermal(false);
+  }, [currentUser?.id, currentUser?.branchId]);
+
+  useEffect(() => {
     if (activeTab === 'pos') {
       const t = setTimeout(() => searchInputRef.current?.focus(), 60);
       return () => clearTimeout(t);
@@ -1227,6 +1233,8 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
         }
       } else if (e.ctrlKey && e.key === 'p') {
         e.preventDefault();
+        setShowCompletedMemo(false);
+        setAutoPrintThermal(false);
         setIsThermalModalOpen(true);
       }
     };
@@ -1548,7 +1556,11 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
                     onChangeTendered={setTenderedAmount}
                     changeDue={changeDue}
                     onProcessDispense={handleProcessDispense}
-                    onPrintThermal={() => setIsThermalModalOpen(true)}
+                    onPrintThermal={() => {
+                      setShowCompletedMemo(false);
+                      setAutoPrintThermal(false);
+                      setIsThermalModalOpen(true);
+                    }}
                     onHoldOrder={handleHoldOrder}
                     onAddFefoItem={handleAddFefoItem}
                     selectedDoctor={selectedDoctor}
@@ -1911,7 +1923,7 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
       {/* Official English Sales Memo / Tax Invoice Modal */}
       {(() => {
         const useCompleted = Boolean(
-          lastCompletedMemo && (autoPrintThermal || showCompletedMemo || cart.length === 0)
+          lastCompletedMemo && (autoPrintThermal || showCompletedMemo)
         );
         const liveGrossSubtotal = Number(cart.reduce((sum, item) => sum + item.price * item.qty, 0).toFixed(2));
         const liveItemDisc = Number(Math.max(0, liveGrossSubtotal - subtotal).toFixed(2));
@@ -2261,6 +2273,8 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
                 onProcessDispense={handleProcessDispense}
                 onPrintThermal={() => {
                   setIsMobileCheckoutOpen(false);
+                  setShowCompletedMemo(false);
+                  setAutoPrintThermal(false);
                   setIsThermalModalOpen(true);
                 }}
                 onHoldOrder={() => {
@@ -2328,7 +2342,11 @@ export const PharmaPulseDashboard: React.FC<PharmaPulseDashboardProps> = ({
               if (act === 'barcode') setIsSmartBarcodeModalOpen(true);
               else if (act === 'hold') handleHoldOrder();
               else if (act === 'dispense') handleProcessDispense();
-              else if (act === 'memo') setIsThermalModalOpen(true);
+              else if (act === 'memo') {
+                setShowCompletedMemo(false);
+                setAutoPrintThermal(false);
+                setIsThermalModalOpen(true);
+              }
               else if (act === 'toggle_compact') handleToggleCompactPos();
               else if (act === 'toggle_theme') setIsDarkMode((d) => !d);
             }}

@@ -559,11 +559,16 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
 
   const resolvedBranch = useMemo(
     () =>
-      BranchService.resolveBranch(
-        branchId || currentUser?.branchId,
-        branchName || currentUser?.branchName
-      ),
-    [branchId, branchName, currentUser?.branchId, currentUser?.branchName, branchTick]
+      paymentStatus === 'draft'
+        ? BranchService.resolveBranch(
+            currentUser?.branchId || branchId,
+            currentUser?.branchName || branchName
+          )
+        : BranchService.resolveBranch(
+            branchId || currentUser?.branchId,
+            branchName || currentUser?.branchName
+          ),
+    [paymentStatus, branchId, branchName, currentUser?.branchId, currentUser?.branchName, branchTick]
   );
 
   const genericBranchNames = new Set(['', 'all', 'main branch', 'headquarters & all branches']);
